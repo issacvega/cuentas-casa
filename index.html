@@ -53,6 +53,7 @@
   .btn { height: 50px; border: none; border-radius: 14px; background: var(--ac); color: #FFF; font: 700 15px Inter, sans-serif; cursor: pointer; }
   .btn.sec { background: #FFF; color: #334155; border: 1px solid #CBD5E1; }
   .hidden { display: none !important; }
+  .btn:disabled { opacity: .5; cursor: default; }
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #E2E8F0; border-radius: 14px; padding: 4px; }
   .tabs button { height: 40px; border: none; border-radius: 11px; font: 700 14px Inter, sans-serif; background: transparent; color: var(--mu2); cursor: pointer; }
   .tabs button.on { background: #FFF; color: var(--tx); box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
@@ -88,6 +89,18 @@
   .campo input, .campo select { width: 150px; height: 42px; border: 1px solid #E2E8F0; border-radius: 10px; background: #F8FAFC; padding: 0 10px; font: 600 14px Inter, sans-serif; text-align: right; color: var(--tx); }
   .campo select { text-align: left; }
   .campo input[readonly] { background: #F1F5F9; color: var(--mu); }
+  .step { display: flex; align-items: center; gap: 4px; }
+  .step button { width: 36px; height: 36px; border-radius: 10px; border: 1px solid #E2E8F0; background: #F8FAFC; font: 700 18px Inter, sans-serif; color: #334155; cursor: pointer; }
+  .step input { width: 78px; height: 36px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: center; font: 800 14px Inter, sans-serif; padding: 0 4px; }
+  .step input:focus { border-color: #C7D2FE; background: #FFF; outline: none; }
+  .pfila { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+  .pfila + .pfila { border-top: 1px solid var(--ln); }
+  .tag { align-self: flex-start; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; }
+  .alc { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .alc button { height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid #E2E8F0; background: #FFF; font: 600 11.5px Inter, sans-serif; color: #334155; cursor: pointer; white-space: nowrap; }
+  .alc button.on { border: 2px solid var(--ac); background: #EEF2FF; color: #3730A3; }
+  .sug { border-radius: 14px; padding: 12px; display: flex; gap: 10px; align-items: center; }
+  .sug button { flex: none; height: 36px; padding: 0 12px; border-radius: 10px; border: none; font: 700 12.5px Inter, sans-serif; color: #FFF; cursor: pointer; }
   .cargando { opacity: 0.55; transition: opacity .2s; }
   @keyframes gira { to { transform: rotate(360deg); } }
   .gira svg { animation: gira 0.9s linear infinite; }
@@ -149,6 +162,12 @@
     <div id="cuentasCont" style="display: flex; flex-direction: column; gap: 14px"></div>
   </section>
 
+  <!-- Presupuesto -->
+  <section id="presupuesto" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
+    <div id="errPres" class="err hidden"></div>
+    <div id="presCont" style="display: flex; flex-direction: column; gap: 14px"></div>
+  </section>
+
   <!-- Registrar -->
   <section id="registrar" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
     <div style="display: flex; align-items: center; gap: 10px">
@@ -206,9 +225,9 @@ async function enviar(accion, datos) {
 
 let vistaActual = 'inicio';
 function mostrar(vista) {
-  ['config', 'inicio', 'registrar', 'lista', 'cuentas'].forEach((v) => $(v).classList.toggle('hidden', v !== vista));
-  $('nav').classList.toggle('hidden', !['inicio', 'lista', 'cuentas'].includes(vista));
-  document.querySelectorAll('nav button[data-fase]').forEach((b) => b.classList.toggle('on', (b.dataset.fase === '0' && vista === 'inicio') || (b.dataset.fase === '3' && vista === 'lista') || (b.dataset.fase === '4' && vista === 'cuentas')));
+  ['config', 'inicio', 'registrar', 'lista', 'cuentas', 'presupuesto'].forEach((v) => $(v).classList.toggle('hidden', v !== vista));
+  $('nav').classList.toggle('hidden', !['inicio', 'lista', 'cuentas', 'presupuesto'].includes(vista));
+  document.querySelectorAll('nav button[data-fase]').forEach((b) => b.classList.toggle('on', (b.dataset.fase === '0' && vista === 'inicio') || (b.dataset.fase === '3' && vista === 'lista') || (b.dataset.fase === '4' && vista === 'cuentas') || (b.dataset.fase === '5' && vista === 'presupuesto')));
   vistaActual = vista;
   window.scrollTo(0, 0);
 }
@@ -418,6 +437,7 @@ function volverDeRegistrar(huboCambios) {
   const destino = (R && R.volverA) || 'inicio';
   mostrar(destino);
   if (destino === 'lista') { if (huboCambios) cargarLista(); else window.scrollTo(0, LST.scroll || 0); }
+  else if (destino === 'presupuesto') { if (huboCambios) cargarPresupuesto(); else { pintarPres(); window.scrollTo(0, PR.scroll || 0); } }
   else if (destino === 'cuentas') { if (huboCambios) cargarCuentas(); else { pintarCuentas(); window.scrollTo(0, CT.scroll || 0); } }
   else cargarInicio();
 }
@@ -425,7 +445,7 @@ function volverDeRegistrar(huboCambios) {
 async function abrirRegistrar(inicial) {
   $('regTitulo').textContent = 'Nuevo registro';
   R = { tipo: 'Gasto', monto: '', desc: '', cat: null, cta: null, meses: 1, fecha: isoHoy(), origen: null, destino: null, preset: null, nota: '', verNota: false, montoAuto: false, guardando: false, error: '' };
-  R.volverA = ['lista', 'cuentas'].includes(vistaActual) ? vistaActual : 'inicio';
+  R.volverA = ['lista', 'cuentas', 'presupuesto'].includes(vistaActual) ? vistaActual : 'inicio';
   if (inicial) Object.assign(R, inicial);
   if (R.editId) $('regTitulo').textContent = 'Editar ' + R.tipo.toLowerCase();
   const guardado = localStorage.getItem('ultimasListas');
@@ -1139,6 +1159,299 @@ function conectarCuentas() {
   };
 }
 
+// ---------- Presupuesto ----------
+const PR = { tab: 'plan', mesPlan: null, d: {}, cambios: {}, usaSobrante: true, abierta: null, reg: null, form: null, vals: {}, guardando: false, err: '', scroll: 0 };
+const mesSig = () => { const d = new Date(); return mesClave(new Date(d.getFullYear(), d.getMonth() + 1, 1)); };
+const nomMes = (clave) => MESES[Number(clave.slice(5, 7)) - 1];
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const arriba50 = (n) => Math.ceil(n / 50) * 50;
+
+function abrirPresupuesto() { if (!PR.mesPlan) PR.mesPlan = mesSig(); PR.form = null; mostrar('presupuesto'); cargarPresupuesto(); }
+
+function mesTab() { return PR.tab === 'plan' ? PR.mesPlan : mesClave(new Date()); }
+
+async function cargarPresupuesto() {
+  $('errPres').classList.add('hidden');
+  const mes = mesTab();
+  const g = localStorage.getItem('pres_' + mes);
+  if (!PR.d[mes] && g) { try { PR.d[mes] = JSON.parse(g); } catch (e) {} }
+  if (PR.d[mes]) pintarPres(); else $('presCont').innerHTML = '<div class="card sub">Cargando presupuesto…</div>';
+  $('presCont').classList.add('cargando');
+  try {
+    const d = await llamar('presupuesto', { mes: mes });
+    PR.d[mes] = d; localStorage.setItem('pres_' + mes, JSON.stringify(d));
+    if (PR.tab === 'actual') { try { PR.reg = await llamar('registros', { mes: mes }); } catch (e) {} }
+    pintarPres();
+  } catch (e) {
+    $('errPres').textContent = 'No se pudo actualizar: ' + e.message; $('errPres').classList.remove('hidden');
+  } finally { $('presCont').classList.remove('cargando'); }
+}
+
+const valCat = (c) => (PR.cambios[c.nombre] ? PR.cambios[c.nombre].monto : c.plan);
+function cambiar(c, monto, alcance) {
+  monto = Math.max(0, Math.round(monto * 100) / 100);
+  if (Math.abs(monto - c.plan) < 0.005) delete PR.cambios[c.nombre];
+  else PR.cambios[c.nombre] = { monto: monto, alcance: alcance || (PR.cambios[c.nombre] || {}).alcance || 'mes' };
+}
+
+function pintarPres() {
+  const d = PR.d[mesTab()];
+  let h = '<div class="row" style="align-items:center;padding:2px 4px"><h1>Presupuesto</h1><button class="iconbtn" id="btnNuevaCat" style="width:auto;padding:0 14px;font:600 13px Inter,sans-serif">+ Categoría</button></div>'
+    + '<div class="tabs dos"><button data-ptab="plan" class="' + (PR.tab === 'plan' ? 'on' : '') + '">Planear ' + nomMes(PR.mesPlan) + '</button><button data-ptab="actual" class="' + (PR.tab === 'actual' ? 'on' : '') + '">' + cap(nomMes(mesClave(new Date()))) + ' (en curso)</button></div>';
+  if (PR.form === 'categoria') h = htmlFormCategoria();
+  else if (!d) h += '<div class="card sub">Cargando presupuesto…</div>';
+  else h += PR.tab === 'plan' ? htmlPlan(d) : htmlActual(d);
+  $('presCont').innerHTML = h;
+  conectarPres();
+}
+
+function filaPaso(c, opciones) {
+  const o = opciones || {};
+  const v = valCat(c), cambio = PR.cambios[c.nombre], mesTxt = nomMes(mesTab());
+  return '<div class="pfila"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">'
+    + '<span style="font-size:14px;font-weight:600">' + esc(o.nombre || corto(c.nombre)) + '</span>' + (o.sub ? '<span class="small num" style="font-size:11.5px">' + o.sub + '</span>' : '') + (o.tag || '') + '</div>'
+    + '<div class="step"><button data-paso="-" data-pcat="' + esc(c.nombre) + '" aria-label="Bajar ' + esc(c.nombre) + '">−</button>'
+    + '<input class="num" inputmode="decimal" data-pinput="' + esc(c.nombre) + '" value="' + Math.round(v) + '" aria-label="Presupuesto de ' + esc(c.nombre) + '" style="color:' + (cambio ? 'var(--ac)' : 'var(--tx)') + '">'
+    + '<button data-paso="+" data-pcat="' + esc(c.nombre) + '" aria-label="Subir ' + esc(c.nombre) + '">+</button></div></div>'
+    + (cambio ? '<div class="row" style="align-items:center;flex-wrap:wrap;gap:6px"><span class="small">Antes ' + pesos(c.plan) + '</span><div class="alc"><button data-alc="mes" data-pcat="' + esc(c.nombre) + '" class="' + (cambio.alcance === 'mes' ? 'on' : '') + '">Solo ' + mesTxt + '</button><button data-alc="adelante" data-pcat="' + esc(c.nombre) + '" class="' + (cambio.alcance === 'adelante' ? 'on' : '') + '">Desde ' + mesTxt + ' en adelante</button></div></div>' : '')
+    + (o.extra || '') + '</div>';
+}
+
+function sugerencias(d, libre) {
+  const s = [], mesTxt = nomMes(d.mes.slice(0, 7));
+  const gastos = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto');
+  gastos.forEach((c) => {
+    const v = valCat(c), carga = c.msi + c.recurrentes;
+    if (carga > v + 1) {
+      const partes = [c.msi ? pesos(c.msi) + ' de MSI' : '', c.recurrentes ? pesos(c.recurrentes) + ' de cargos fijos' : ''].filter(Boolean).join(' y ');
+      s.push({ t: 'o', titulo: (v === 0 ? corto(c.nombre) + ' está en $0' : corto(c.nombre) + ' se va a pasar solo'), det: 'En ' + mesTxt + ' ya caen ' + partes + ' y el presupuesto es ' + pesos(v) + '.', btn: 'Subir a ' + pesos(arriba50(carga)), fn: () => cambiar(c, arriba50(carga), 'mes') });
+    } else if (c.msiAnterior - c.msi >= 300) {
+      const nuevo = arriba50(Math.max(carga, v - (c.msiAnterior - c.msi)));
+      const hc = histCerrado(c), previo = c.hist.length ? c.hist[0].plan : v;
+      const sinMsi = hc.length ? hc.reduce((t, x) => t + x.real, 0) / hc.length - c.msiAnterior : 0;
+      // Solo si el plan todavía incluía esa mensualidad y, sin ella, normalmente sí alcanza
+      if (nuevo < v && v >= previo - 1 && sinMsi <= nuevo) s.push({ t: 'g', titulo: corto(c.nombre) + ': terminó un MSI', det: 'En ' + mesTxt + ' caen ' + pesos(c.msiAnterior - c.msi) + ' menos de mensualidades que el mes pasado.' + (carga ? ' Lo que sí se sigue cobrando suma ' + pesos(carga) + '.' : ''), btn: 'Bajar a ' + pesos(nuevo), fn: () => cambiar(c, nuevo, 'mes') });
+    } else if (c.recurrentes >= 0.8 * v && c.recurrentes > 0 && v > 0 && histCerrado(c).some((x) => x.real > v * 1.1)) {
+      s.push({ t: 'r', titulo: corto(c.nombre) + ': los cargos fijos ya son ' + pesos(c.recurrentes), det: 'Con ' + pesos(v) + ' casi no queda para lo demás.' + (histCerrado(c).length ? ' Antes gastaron ' + histCerrado(c).map((x) => pesos(x.real) + ' en ' + nomMes(x.mes.slice(0, 7))).join(', ') + '.' : '') });
+    }
+  });
+  // Metas activas
+  d.metas.filter((m) => m.activa && m.fecha >= d.mes).forEach((m) => {
+    const c = gastos.find((x) => x.nombre === m.categoria);
+    const asign = m.asignado + (c ? valCat(c) - c.plan : 0);
+    const falta = m.monto - asign;
+    if (falta > 0.5 && c) s.push({ t: 'b', titulo: 'Meta ' + m.nombre + ': faltan ' + pesos(falta), det: 'Vence el ' + fmtFecha(m.fecha) + '. Sale de ' + corto(m.categoria) + '.' + (libre > 0 ? ' Puedes mandarle lo que queda sin asignar.' : ''), btn: libre > 0.5 ? 'Asignar ' + pesos(Math.min(libre, falta)) : null, fn: () => cambiar(c, valCat(c) + Math.min(libre, falta), 'mes') });
+  });
+  // Se suelen pasar (los 2 que más)
+  const pasados = gastos.map((c) => { const h = histCerrado(c); const prom = h.length ? h.reduce((t, x) => t + x.real, 0) / h.length : 0; return { c: c, prom: prom, exceso: prom - valCat(c) }; })
+    .filter((x) => x.prom > Math.max(valCat(x.c), 300) * 1.25 && !s.some((y) => y.titulo.startsWith(corto(x.c.nombre)))).sort((a, b) => b.exceso - a.exceso).slice(0, 2);
+  pasados.forEach((x) => s.push({ t: 'r', titulo: corto(x.c.nombre) + ': se suelen pasar', det: 'Plan ' + pesos(valCat(x.c)) + ', pero ' + histCerrado(x.c).map((h) => 'en ' + nomMes(h.mes.slice(0, 7)) + ' gastaron ' + pesos(h.real)).join(' y ') + '. Súbanlo a algo realista o bájenle.' }));
+  s.sort((x, y) => (y.btn ? 1 : 0) - (x.btn ? 1 : 0));
+  if (libre < -0.5) s.unshift({ t: 'r', titulo: 'Te faltan ' + pesos(-libre), det: 'Baja categorías que suelen sobrar (las marcadas en verde) o sube algún ingreso.' });
+  else if (libre > 0.5 && !d.metas.some((m) => m.activa)) s.push({ t: 'g', titulo: 'Te sobran ' + pesos(libre), det: 'Asígnalo a Ahorro o crea una meta para que no se vaya en gastos sueltos.' });
+  return s;
+}
+const histCerrado = (c) => c.hist.filter((x) => x.mes.slice(0, 7) < mesClave(new Date()));
+
+function htmlPlan(d) {
+  const mesTxt = nomMes(d.mes.slice(0, 7));
+  const act = d.categorias.filter((c) => c.activa);
+  const ing = act.filter((c) => c.tipo === 'Ingreso'), gas = act.filter((c) => c.tipo === 'Gasto');
+  const sumV = (a) => a.reduce((t, c) => t + valCat(c), 0);
+  const comp = d.compromisos.creditos + d.compromisos.ahorro;
+  const sob = d.sobrante != null && PR.usaSobrante ? d.sobrante : 0;
+  const fuentes = sumV(ing) + sob, asignado = sumV(gas) + comp, libre = fuentes - asignado, ok = libre >= -0.5;
+  let h = '<div class="row" style="align-items:center;padding:0 4px"><span class="sub">Mes que estás planeando</span><div class="mesnav"><button data-pmes="-1" aria-label="Mes anterior">‹</button><span>' + cap(mesTxt.slice(0, 3)) + ' ' + d.mes.slice(0, 4) + '</span><button data-pmes="1" aria-label="Mes siguiente">›</button></div></div>';
+  h += '<div class="hero" style="background:' + (ok ? '#15803D' : '#B91C1C') + ';gap:4px"><div style="font-size:13px;font-weight:600;opacity:.92">' + (ok ? 'Te queda sin asignar' : 'Te faltan') + '</div>'
+    + '<div class="num" style="font-size:38px;font-weight:800;letter-spacing:-.03em;line-height:1.05">' + pesos(Math.abs(libre)) + '</div>'
+    + '<div style="font-size:12.5px;opacity:.92">' + (ok ? (libre > 0.5 ? 'Asígnalo a algo: una meta, ahorro o un colchón.' : 'Cada peso tiene un destino.') : 'Baja algunas categorías o sube algún ingreso.') + '</div>'
+    + '<div style="height:8px;border-radius:4px;background:rgba(255,255,255,.25);margin-top:6px"><div style="height:8px;border-radius:4px;background:#FFF;width:' + pct(asignado, fuentes) + '%"></div></div>'
+    + '<div class="row num" style="font-size:12px;opacity:.92"><span>Asignado ' + pesos(asignado) + '</span><span>Disponible ' + pesos(fuentes) + '</span></div></div>';
+
+  // Dinero del mes
+  h += '<div class="card" style="gap:0"><h2 style="padding-bottom:6px">Dinero para ' + mesTxt + '</h2>';
+  if (d.sobrante != null) h += '<button class="reg" id="togSobrante" style="padding:10px 0"><span style="width:24px;height:24px;flex:none;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:800;' + (PR.usaSobrante ? 'background:#15803D;color:#FFF' : 'border:2px solid #CBD5E1;color:transparent') + '">✓</span>'
+    + '<span class="tx"><b>Sobrante de ' + nomMes(mesClave(new Date())) + '</b><span class="small">Estimado, si cierran dentro del presupuesto</span></span><span class="num" style="font-weight:700;color:' + (d.sobrante >= 0 ? '#15803D' : '#B91C1C') + '">' + (d.sobrante >= 0 ? '+' : '') + pesos(d.sobrante) + '</span></button>';
+  h += ing.filter((c) => valCat(c) > 0 || c.base > 0 || PR.verTodosIng).map((c) => filaPaso(c, { nombre: c.nombre, sub: c.base && c.base !== c.plan ? 'Base ' + pesos(c.base) : '' })).join('');
+  h += '<button class="opc" id="verIng" style="height:34px;align-self:flex-start;margin-top:6px;padding:0 12px;border-radius:10px;font-size:12.5px;font-weight:600;color:var(--mu)">' + (PR.verTodosIng ? 'Ocultar ingresos en $0' : '+ Otro ingreso (fondo de ahorro, bono…)') + '</button></div>';
+
+  // Metas
+  h += htmlMetas(d);
+
+  // Sugerencias
+  const sug = sugerencias(d, libre);
+  PR.sugs = sug;
+  if (sug.length) {
+    const tono = { r: ['#FEF2F2', '#FECACA', '#B91C1C'], o: ['#FFF7ED', '#FED7AA', '#C2410C'], b: ['#EEF2FF', '#C7D2FE', '#3730A3'], g: ['#F0FDF4', '#BBF7D0', '#15803D'] };
+    h += '<div class="card" style="gap:10px"><h2>Sugerencias para ' + mesTxt + '</h2>' + sug.map((x, i) => '<div class="sug" style="background:' + tono[x.t][0] + ';border:1px solid ' + tono[x.t][1] + '"><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:13.5px;font-weight:700;color:' + tono[x.t][2] + '">' + esc(x.titulo) + '</span><span style="font-size:12.5px;color:#334155;line-height:1.4">' + esc(x.det) + '</span></div>'
+      + (x.btn ? '<button data-sug="' + i + '" style="background:' + tono[x.t][2] + '">' + esc(x.btn) + '</button>' : '') + '</div>').join('') + '</div>';
+  }
+
+  // Compromisos y categorías
+  h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Compromisos (se mueven en Cuentas)</b><span class="num" style="font-weight:700">' + pesos(comp) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
+    + d.detalleCompromisos.map((x) => '<div class="pfila" style="flex-direction:row;justify-content:space-between"><span style="font-size:14px;font-weight:600">' + esc(nomCta(x.cuenta)) + '</span><span class="num" style="font-weight:700;color:var(--mu)">' + pesos(x.monto) + '</span></div>').join('') + '</div></div>';
+  [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
+    const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
+    h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + titulo + '</b><span class="num" style="font-weight:700">' + pesos(sumV(cs)) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
+      + cs.map((c) => {
+        const hc = histCerrado(c), enCurso = c.hist.find((x) => x.mes.slice(0, 7) === mesClave(new Date()));
+        const sub = [...hc.map((x) => cap(nomMes(x.mes.slice(0, 7)).slice(0, 3)) + ' ' + pesos(x.real)), enCurso ? cap(nomMes(enCurso.mes.slice(0, 7)).slice(0, 3)) + ' va ' + pesos(enCurso.real) : ''].filter(Boolean).join(' · ')
+          + (c.msi || c.recurrentes ? ' · ya caen ' + pesos(c.msi + c.recurrentes) : '');
+        const v = valCat(c), prom = hc.length ? hc.reduce((t, x) => t + x.real, 0) / hc.length : null;
+        let tag = '';
+        if (prom != null && prom > Math.max(v, 300) * 1.25) tag = '<span class="tag" style="background:#FEE2E2;color:#B91C1C">Se suelen pasar</span>';
+        else if (v >= 500 && c.hist.length && c.hist.every((x) => x.real < v * 0.4)) tag = '<span class="tag" style="background:#DCFCE7;color:#15803D">Suele sobrar: de aquí puedes mover</span>';
+        return filaPaso(c, { sub: sub, tag: tag });
+      }).join('') + '</div></div>';
+  });
+  const n = Object.keys(PR.cambios).length;
+  if (PR.err) h += '<div class="err">' + esc(PR.err) + '</div>';
+  h += '<button class="btn" id="btnGuardarPres" style="height:56px;font-size:16px"' + (!n || PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : n ? 'Guardar ' + n + ' cambio' + (n > 1 ? 's' : '') + ' de ' + mesTxt : 'Sin cambios por guardar') + '</button>';
+  if (n) h += '<button class="btn sec" id="btnDescartar" style="height:44px">Descartar cambios</button>';
+  return h;
+}
+
+function htmlMetas(d) {
+  const activas = d.metas.filter((m) => m.activa);
+  let h = '<div class="card"><div class="row" style="align-items:center"><h2>Metas</h2><button class="opc" id="btnNuevaMeta" style="height:36px;padding:0 12px;border-radius:10px;font-size:12.5px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">' + (PR.form === 'meta' ? 'Cancelar' : '+ Nueva meta') + '</button></div>';
+  if (!activas.length && PR.form !== 'meta') h += '<div class="small">No tienen metas activas. Una meta (un viaje, un fondo de emergencia) les ayuda a apartar dinero cada mes.</div>';
+  activas.forEach((m) => {
+    const c = d.categorias.find((x) => x.nombre === m.categoria);
+    const asign = m.asignado + (c ? valCat(c) - c.plan : 0), p = pct(asign, m.monto);
+    const dias = Math.round((fechaLocal(m.fecha) - fechaLocal(d.hoy)) / 86400000);
+    h += '<div style="border:1px solid #E2E8F0;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="row"><div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:14px">' + esc(m.nombre) + '</b><span class="small">' + (dias >= 0 ? 'Faltan ' + dias + ' días · ' : '') + fmtFecha(m.fecha) + ' · sale de ' + esc(corto(m.categoria)) + '</span></div><b class="num" style="color:#15803D">' + Math.round(p) + '%</b></div>'
+      + '<div class="bar"><div style="width:' + p + '%;background:#16A34A"></div></div><div class="row small num"><span>Asignado ' + pesos(asign) + '</span><span>Meta ' + pesos(m.monto) + '</span></div>'
+      + '<button class="opc" data-delmeta="' + esc(m.id) + '" style="height:30px;align-self:flex-end;padding:0 10px;border-radius:9px;font-size:12px;color:#B91C1C;border-color:#FECACA">' + (PR.confirmaMeta === m.id ? 'Toca otra vez para borrar' : 'Borrar meta') + '</button></div>';
+  });
+  if (PR.form === 'meta') {
+    const v = PR.vals, cats = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto');
+    h += '<div style="background:#F8FAFC;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px">'
+      + '<label for="mNombre">¿Para qué es?</label><input id="mNombre" data-mv="nombre" placeholder="Ej. Viaje a la playa, fondo de emergencia" value="' + esc(v.nombre || '') + '">'
+      + '<div class="grid2" style="gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><label for="mMonto">¿Cuánto?</label><input id="mMonto" data-mv="monto" inputmode="decimal" placeholder="$0" value="' + esc(v.monto || '') + '"></div>'
+      + '<div style="display:flex;flex-direction:column;gap:4px"><label for="mFecha">¿Para cuándo?</label><input id="mFecha" data-mv="fecha" type="date" value="' + esc(v.fecha || '') + '"></div></div>'
+      + '<label for="mCat">¿De qué categoría sale el dinero?</label><select id="mCat" data-mv="categoria" style="height:46px;border:1px solid #CBD5E1;border-radius:12px;padding:0 10px;font:500 15px Inter,sans-serif">'
+      + cats.map((c) => '<option' + ((v.categoria || 'Viajes') === c.nombre ? ' selected' : '') + ' value="' + esc(c.nombre) + '">' + esc(corto(c.nombre)) + '</option>').join('') + '</select>'
+      + '<div class="small" style="line-height:1.4">Lo que le asignes cada mes a esa categoría cuenta para la meta. Cuando pase la fecha, la meta se cierra sola y deja de salir en sugerencias.</div>'
+      + '<button class="btn" id="btnCrearMeta" style="height:44px"' + (PR.guardando ? ' disabled' : '') + '>Crear meta</button></div>';
+  }
+  return h + '</div>';
+}
+
+function htmlActual(d) {
+  const gas = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto' && (c.plan > 0 || c.real > 0 || PR.cambios[c.nombre]));
+  const plan = gas.reduce((t, c) => t + valCat(c), 0), real = gas.reduce((t, c) => t + c.real, 0);
+  // Cómo cambia el cierre con los cambios de este mes
+  const delta = d.categorias.reduce((t, c) => {
+    if (!PR.cambios[c.nombre]) return t;
+    const a = Math.max(c.plan, c.real), b = Math.max(valCat(c), c.real);
+    return t + (c.tipo === 'Ingreso' ? b - a : -(b - a));
+  }, 0);
+  const cierre = (d.cierre || 0) + delta;
+  const pasadas = gas.filter((c) => c.real > valCat(c) + 0.5).length;
+  let h = '<div class="card" style="gap:8px"><div class="row"><span class="sub">Gastado de lo presupuestado</span><span class="num" style="font-size:20px;font-weight:800">' + pesos(real) + ' <span style="font-size:13px;color:var(--mu2);font-weight:600">de ' + pesos(plan) + '</span></span></div>'
+    + '<div class="bar" style="height:8px;border-radius:4px"><div style="width:' + pct(real, plan) + '%;background:var(--ac)"></div></div>'
+    + '<div class="small">Se pasaron en ' + pasadas + ' categoría' + (pasadas === 1 ? '' : 's') + '.</div>'
+    + '<div style="border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:8px;background:' + (cierre < 0 ? '#FEF2F2;color:#B91C1C' : '#F0FDF4;color:#15803D') + '"><span style="font-size:13px;font-weight:600;flex:1">Cierre estimado del mes</span><b class="num" style="font-size:18px">' + (cierre >= 0 ? '+' : '−') + pesos(Math.abs(cierre)) + '</b></div></div>'
+    + '<div class="small" style="padding:0 6px">Pica una categoría para ver sus gastos o cambiar lo de este mes.</div>';
+  [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
+    const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
+    h += '<div style="display:flex;flex-direction:column;gap:6px"><div style="padding:4px 4px 0;font-size:13px;color:var(--mu);font-weight:700">' + titulo + '</div><div class="card" style="padding:2px 14px;gap:0">'
+      + cs.map((c) => {
+        const v = valCat(c), over = c.real > v + 0.5, p = v ? c.real / v * 100 : 100, ab = PR.abierta === c.nombre;
+        let x = '<div class="pfila" style="padding:0"><button class="reg" data-pabre="' + esc(c.nombre) + '" style="flex-direction:column;align-items:stretch;gap:6px"><div class="row"><b style="font-size:14px;font-weight:600">' + esc(corto(c.nombre)) + '</b><span class="num" style="font-size:13px;color:var(--mu)"><b style="color:' + (over ? '#B91C1C' : 'var(--tx)') + '">' + pesos(c.real) + '</b> de ' + pesos(v) + '</span></div>'
+          + '<div class="bar"><div style="width:' + Math.min(100, p) + '%;background:' + (over ? '#DC2626' : p > 85 ? '#EA580C' : '#16A34A') + '"></div></div>'
+          + '<span style="font-size:12px;font-weight:600;color:' + (over ? '#B91C1C' : '#15803D') + '">' + (over ? 'Te pasaste por ' + pesos(c.real - v) : 'Quedan ' + pesos(v - c.real)) + '</span></button>';
+        if (ab) {
+          const regs = PR.reg ? [...PR.reg.gastos, ...PR.reg.msiPrev].filter((g) => g.cat === c.nombre) : null;
+          const a = Math.max(c.plan, c.real), b = Math.max(v, c.real);
+          const imp = !PR.cambios[c.nombre] ? '' : (a === b ? '<div class="aviso" style="background:#FFF7ED;border:1px solid #FED7AA"><b style="font-size:12.5px;color:#C2410C">No cambia tu cierre</b><span class="small" style="color:#334155">Ya llevan ' + pesos(c.real) + ' gastado aquí; subirlo solo reconoce lo que ya se gastó.</span></div>'
+            : '<div class="aviso" style="background:' + (cierre < 0 ? '#FEF2F2;border:1px solid #FECACA' : '#FFF7ED;border:1px solid #FED7AA') + '"><b style="font-size:12.5px;color:' + (cierre < 0 ? '#B91C1C' : '#C2410C') + '">' + (cierre < 0 ? 'Cuidado: el mes cerraría en negativo' : 'Así cambia tu mes') + '</b><span class="small num" style="color:#334155">Cierre estimado: ' + (d.cierre >= 0 ? '+' : '−') + pesos(Math.abs(d.cierre)) + ' → ' + (cierre >= 0 ? '+' : '−') + pesos(Math.abs(cierre)) + '</span></div>');
+          x += '<div style="display:flex;flex-direction:column;gap:10px;padding:0 0 12px">' + filaPaso(c, { nombre: 'Presupuesto de ' + nomMes(mesTab()), extra: imp })
+            + (PR.cambios[c.nombre] ? '<button class="btn" data-guardacat="' + esc(c.nombre) + '" style="height:44px"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Guardar cambio') + '</button>' : '')
+            + '<div style="display:flex;flex-direction:column">' + (regs == null ? '<span class="small">Cargando gastos…</span>' : regs.length ? regs.map((g) => '<div class="row" style="padding:7px 0;border-top:1px solid var(--ln);font-size:12.5px"><span style="color:#334155">' + (g.k > 1 ? g.k + ' de ' + g.meses : fechaLocal(g.fecha).getDate() + ' ' + MESES[fechaLocal(g.fecha).getMonth()].slice(0, 3)) + ' · ' + esc(g.desc) + '</span><b class="num">' + pesos2(g.cuota) + '</b></div>').join('') : '<span class="small">Sin gastos este mes</span>') + '</div></div>';
+        }
+        return x + '</div>';
+      }).join('') + '</div></div>';
+  });
+  if (PR.err) h += '<div class="err">' + esc(PR.err) + '</div>';
+  return h;
+}
+
+function htmlFormCategoria() {
+  const v = PR.vals;
+  return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="catVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">Nueva categoría</h1></div>'
+    + '<div class="card" style="padding:6px 16px;gap:0">'
+    + '<div class="campo"><label for="ncNombre">Nombre</label><input id="ncNombre" data-nc="nombre" style="width:190px;text-align:left" value="' + esc(v.nombre || '') + '"></div>'
+    + '<div class="campo"><label for="ncTipo">Tipo</label><select id="ncTipo" data-nc="tipo">' + ['Gasto', 'Ingreso'].map((o) => '<option' + ((v.tipo || 'Gasto') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>'
+    + ((v.tipo || 'Gasto') === 'Gasto' ? '<div class="campo"><label for="ncFv">Fija o variable</label><select id="ncFv" data-nc="fv">' + ['Variable', 'Fija'].map((o) => '<option' + ((v.fv || 'Variable') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>' : '')
+    + '<div class="campo"><label for="ncMonto">Monto mensual</label><input id="ncMonto" data-nc="monto" inputmode="decimal" placeholder="0" value="' + esc(v.monto || '') + '"></div></div>'
+    + '<div class="small" style="padding:0 6px;line-height:1.45">Fija: se aparta del disponible desde el día 1 (renta, servicios). Variable: se va gastando (restaurantes, ropa). El monto mensual aplica a todos los meses; luego lo puedes ajustar por mes.</div>'
+    + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
+    + '<button class="btn" id="btnCrearCat"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Crear categoría') + '</button>';
+}
+
+function conectarPres() {
+  const k = $('presCont');
+  const on = (sel, fn) => k.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
+  const d = PR.d[mesTab()];
+  const cat = (n) => d.categorias.find((c) => c.nombre === n);
+  on('[data-ptab]', (b) => { if (PR.tab === b.dataset.ptab) return; PR.tab = b.dataset.ptab; PR.cambios = {}; PR.abierta = null; PR.err = ''; PR.form = null; cargarPresupuesto(); });
+  on('[data-pmes]', (b) => {
+    if (Object.keys(PR.cambios).length && !PR.confirmaMes) { PR.confirmaMes = true; PR.err = 'Tienes cambios sin guardar. Guárdalos o descártalos antes de cambiar de mes (o toca la flecha otra vez para perderlos).'; pintarPres(); return; }
+    const [y, m] = PR.mesPlan.split('-').map(Number), nuevo = mesClave(new Date(y, m - 1 + Number(b.dataset.pmes), 1));
+    if (nuevo <= mesClave(new Date())) { toast('Para el mes en curso usa la otra pestaña'); return; }
+    PR.mesPlan = nuevo; PR.cambios = {}; PR.err = ''; PR.confirmaMes = false; cargarPresupuesto();
+  });
+  on('[data-paso]', (b) => { const c = cat(b.dataset.pcat); cambiar(c, valCat(c) + (b.dataset.paso === '+' ? 100 : -100)); PR.err = ''; pintarPres(); });
+  on('[data-alc]', (b) => { PR.cambios[b.dataset.pcat].alcance = b.dataset.alc; pintarPres(); });
+  on('[data-sug]', (b) => { const x = PR.sugs[Number(b.dataset.sug)]; if (x && x.fn) { x.fn(); pintarPres(); toast('Aplicado. Recuerda guardar.'); } });
+  on('[data-pabre]', (b) => { PR.abierta = PR.abierta === b.dataset.pabre ? null : b.dataset.pabre; pintarPres(); });
+  k.querySelectorAll('[data-pinput]').forEach((i) => i.addEventListener('change', () => { const c = cat(i.dataset.pinput), v = Number(String(i.value).replace(/[$,\s]/g, '')); if (isFinite(v)) cambiar(c, v); pintarPres(); }));
+  const ts = $('togSobrante'); if (ts) ts.onclick = () => { PR.usaSobrante = !PR.usaSobrante; pintarPres(); };
+  const vi = $('verIng'); if (vi) vi.onclick = () => { PR.verTodosIng = !PR.verTodosIng; pintarPres(); };
+  const dc = $('btnDescartar'); if (dc) dc.onclick = () => { PR.cambios = {}; PR.err = ''; pintarPres(); };
+  const nm = $('btnNuevaMeta'); if (nm) nm.onclick = () => { PR.form = PR.form === 'meta' ? null : 'meta'; PR.vals = { categoria: 'Viajes' }; pintarPres(); };
+  k.querySelectorAll('[data-mv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.mv] = i.value; }));
+  k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.nc] = i.value; if (i.dataset.nc === 'tipo') pintarPres(); }));
+  const nc = $('btnNuevaCat'); if (nc) nc.onclick = () => { PR.form = 'categoria'; PR.vals = { tipo: 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
+  const cv = $('catVolver'); if (cv) cv.onclick = () => { PR.form = null; PR.err = ''; pintarPres(); };
+  const recargar = async () => { Object.keys(localStorage).filter((x) => x.startsWith('pres_') || x.startsWith('reg_')).forEach((x) => localStorage.removeItem(x)); localStorage.removeItem('ultimasListas'); localStorage.removeItem('ultimoInicio'); PR.d = {}; await cargarPresupuesto(); };
+  const gp = $('btnGuardarPres');
+  if (gp) gp.onclick = async () => {
+    const cambios = Object.keys(PR.cambios).map((c) => ({ cat: c, monto: PR.cambios[c].monto, alcance: PR.cambios[c].alcance }));
+    if (!cambios.length) return;
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try { await enviar('guardarPresupuesto', { mes: mesTab(), cambios: cambios }); toast('Presupuesto guardado ✓'); PR.cambios = {}; PR.guardando = false; await recargar(); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
+  on('[data-guardacat]', async (b) => {
+    const c = b.dataset.guardacat, x = PR.cambios[c];
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try { await enviar('guardarPresupuesto', { mes: mesTab(), cambios: [{ cat: c, monto: x.monto, alcance: x.alcance }] }); toast('Presupuesto de ' + corto(c) + ' guardado ✓'); delete PR.cambios[c]; PR.guardando = false; await recargar(); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  });
+  const cm = $('btnCrearMeta');
+  if (cm) cm.onclick = async () => {
+    const v = PR.vals; const meta = { nombre: v.nombre, monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, categoria: v.categoria || 'Viajes' };
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try { await enviar('guardarMeta', { meta: meta }); toast('Meta creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se guardó la meta: ' + e.message; pintarPres(); }
+  };
+  on('[data-delmeta]', async (b) => {
+    if (PR.confirmaMeta !== b.dataset.delmeta) { PR.confirmaMeta = b.dataset.delmeta; pintarPres(); return; }
+    PR.confirmaMeta = null; PR.guardando = true; pintarPres();
+    try { await enviar('guardarMeta', { meta: { id: b.dataset.delmeta, borrar: true } }); toast('Meta borrada'); PR.guardando = false; await recargar(); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se borró: ' + e.message; pintarPres(); }
+  });
+  const cc = $('btnCrearCat');
+  if (cc) cc.onclick = async () => {
+    const v = PR.vals;
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try { await enviar('guardarCategoria', { categoria: { nombre: v.nombre, tipo: v.tipo || 'Gasto', fv: v.fv || 'Variable', monto: String(v.monto || '').replace(/[$,\s]/g, '') } }); toast('Categoría creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
+}
+
 // ---------- Eventos ----------
 $('btnGuardar').onclick = async () => {
   const url = $('url').value.trim();
@@ -1180,6 +1493,7 @@ document.querySelectorAll('nav button').forEach((b) => {
     if (f === 2) { abrirRegistrar(); return; }
     if (f === 3) { abrirLista(); return; }
     if (f === 4) { abrirCuentas(); return; }
+    if (f === 5) { abrirPresupuesto(); return; }
     toast('Esta pantalla llega en la Fase ' + f);
   };
 });
@@ -1189,6 +1503,7 @@ document.addEventListener('visibilitychange', () => {
   if (vistaActual === 'inicio') cargarInicio();
   if (vistaActual === 'lista') cargarLista();
   if (vistaActual === 'cuentas' && !CT.form) cargarCuentas();
+  if (vistaActual === 'presupuesto' && !Object.keys(PR.cambios).length && !PR.form) cargarPresupuesto();
 });
 
 // ---------- Arranque ----------
