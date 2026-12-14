@@ -11,64 +11,115 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #EEF1F6; font-family: Inter, system-ui, sans-serif; color: #0F172A; }
+  :root { --ac: #4F46E5; --bg: #EEF1F6; --tx: #0F172A; --mu: #475569; --mu2: #64748B; --ln: #F1F5F9; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); font-family: Inter, system-ui, sans-serif; color: var(--tx); }
   .num { font-variant-numeric: tabular-nums; }
-  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
-  .card { background: #FFFFFF; border-radius: 20px; padding: 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); display: flex; flex-direction: column; gap: 12px; }
-  .hero { background: #4F46E5; color: #FFFFFF; border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 6px; }
+  main { max-width: 480px; margin: 0 auto; padding: 18px 16px 120px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: #FFF; border-radius: 20px; padding: 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); display: flex; flex-direction: column; gap: 12px; }
   h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-  label { font-size: 13px; font-weight: 600; color: #334155; }
-  input { height: 46px; border: 1px solid #CBD5E1; border-radius: 12px; padding: 0 14px; font: 500 15px Inter, sans-serif; width: 100%; }
-  button { height: 50px; border: none; border-radius: 14px; background: #4F46E5; color: #FFFFFF; font: 700 15px Inter, sans-serif; cursor: pointer; }
-  button.sec { background: #FFFFFF; color: #334155; border: 1px solid #CBD5E1; height: 44px; font-weight: 600; }
-  .muted { font-size: 13px; color: #475569; line-height: 1.45; }
+  h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .sub { font-size: 13px; color: var(--mu); }
+  .small { font-size: 12px; color: var(--mu2); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .bar { height: 6px; border-radius: 3px; background: #E2E8F0; display: flex; overflow: hidden; }
+  .bar > div { height: 100%; }
+  .leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--mu); }
+  .leg span { display: flex; align-items: center; gap: 5px; }
+  .sq { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .iconbtn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid #CBD5E1; background: #FFF; display: flex; align-items: center; justify-content: center; color: #334155; cursor: pointer; }
+  .hero { background: var(--ac); color: #FFF; border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .chip { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; background: rgba(255,255,255,0.18); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; }
+  .alerta { border-radius: 18px; padding: 14px; display: flex; gap: 12px; align-items: center; }
+  .alerta .ic { width: 40px; height: 40px; flex: none; border-radius: 20px; display: flex; align-items: center; justify-content: center; color: #FFF; font-weight: 800; font-size: 18px; }
+  .pago { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--ln); }
+  .pago:first-of-type { border-top: none; }
+  .fecha { width: 44px; flex: none; text-align: center; border-radius: 12px; padding: 5px 0; background: #F1F5F9; color: #334155; }
+  .fecha b { display: block; font-size: 16px; font-weight: 800; line-height: 1.1; }
+  .fecha span { font-size: 10.5px; font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mini { background: #FFF; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
+  .mini b { font-size: 18px; font-weight: 800; }
+  .nota { background: #F8FAFC; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: #334155; line-height: 1.45; }
+  nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(456px, calc(100% - 24px)); height: 68px; background: #FFF; border-radius: 24px; box-shadow: 0 6px 24px rgba(15,23,42,0.14); display: flex; align-items: center; justify-content: space-around; padding: 0 6px; z-index: 10; }
+  nav button { background: none; border: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 11px Inter, sans-serif; color: var(--mu2); min-width: 52px; padding: 6px 0; cursor: pointer; }
+  nav button.on { color: var(--ac); font-weight: 700; }
+  nav .mas { width: 54px; height: 54px; min-width: 54px; border-radius: 27px; background: var(--ac); color: #FFF; margin-top: -26px; box-shadow: 0 6px 16px rgba(79,70,229,0.4); justify-content: center; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 100px; background: #0F172A; color: #FFF; padding: 10px 16px; border-radius: 12px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
   .err { background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
-  .row { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid #F1F5F9; }
-  .row:first-child { border-top: none; }
+  input { height: 46px; border: 1px solid #CBD5E1; border-radius: 12px; padding: 0 14px; font: 500 15px Inter, sans-serif; width: 100%; }
+  label { font-size: 13px; font-weight: 600; color: #334155; }
+  .btn { height: 50px; border: none; border-radius: 14px; background: var(--ac); color: #FFF; font: 700 15px Inter, sans-serif; cursor: pointer; }
+  .btn.sec { background: #FFF; color: #334155; border: 1px solid #CBD5E1; }
   .hidden { display: none !important; }
+  .cargando { opacity: 0.55; transition: opacity .2s; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  .gira svg { animation: gira 0.9s linear infinite; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Cuentas Casa</h1>
-
-  <!-- Configuración: solo la primera vez en cada celular -->
+  <!-- Configuración (primera vez) -->
   <section id="config" class="card hidden">
-    <div class="muted">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
+    <h1>Cuentas Casa</h1>
+    <div class="sub">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
     <label for="url">URL del puente (termina en /exec)</label>
     <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
     <label for="clave">Clave</label>
     <input id="clave" type="password" autocomplete="off">
     <div id="errConfig" class="err hidden"></div>
-    <button id="btnGuardar">Conectar</button>
+    <button class="btn" id="btnGuardar">Conectar</button>
+    <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
   </section>
 
-  <!-- Prueba de conexión -->
-  <section id="vista" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
-    <div class="hero">
-      <div style="font-size: 13px; opacity: 0.85">Disponible del mes</div>
-      <div id="disp" class="num" style="font-size: 40px; font-weight: 800; letter-spacing: -0.03em">…</div>
-      <div id="hora" style="font-size: 12px; opacity: 0.85"></div>
+  <!-- Inicio -->
+  <section id="inicio" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
+    <div class="row" style="align-items: center; padding: 2px 4px">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <h1>Hola, Issac y Ana</h1>
+        <div class="sub" id="fechaTxt"></div>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button class="iconbtn" id="btnRecargar" aria-label="Actualizar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button class="iconbtn" id="btnAjustes" aria-label="Ajustes de conexión">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="card">
-      <div style="font-size: 15px; font-weight: 700">Prueba de conexión</div>
-      <div id="filas"></div>
-    </div>
-    <div id="errVista" class="err hidden"></div>
-    <button id="btnRecargar">Actualizar</button>
-    <button id="btnCambiar" class="sec">Cambiar URL o clave</button>
+    <div id="errInicio" class="err hidden"></div>
+    <div id="contenido"></div>
   </section>
 </main>
 
+<nav id="nav" class="hidden" aria-label="Menú principal">
+  <button class="on" data-fase="0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+  <button data-fase="3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>Gastos</button>
+  <button class="mas" data-fase="2" aria-label="Registrar"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+  <button data-fase="4"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Cuentas</button>
+  <button data-fase="5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Presupuesto</button>
+</nav>
+<div class="toast" id="toast"></div>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const pesos = (n) => '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const COLORES = { 'Renta': '#4F46E5', 'Despensa': '#16A34A', 'Salud/médicos': '#DC2626', 'Seguros': '#0EA5E9', 'Regalos': '#EA580C', 'Restaurantes': '#A855F7', 'Tienditas': '#D97706', 'Transporte/Carros': '#0284C7', 'Servicios': '#64748B', 'Suscripciones': '#0F766E', 'Entretenimiento': '#6366F1', 'Mascotas': '#65A30D', 'Arreglos casa': '#A16207', 'Intereses y comisiones': '#BE123C', 'Otros': '#94A3B8' };
+const CORTO = { 'Salud/médicos': 'Salud', 'Transporte/Carros': 'Transporte', 'Intereses y comisiones': 'Comisiones', 'Electrónicos/Electrodomésticos': 'Electrónicos', 'Apps de Comida': 'Apps de comida' };
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const corto = (c) => CORTO[c] || c;
+const color = (c) => COLORES[c] || '#94A3B8';
+const pesos = (n) => (n < 0 ? '−' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('es-MX');
+const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, a / b * 100)) : 0);
+const fechaLocal = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function ajustes() {
-  return { url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' };
-}
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2200); }
 
+// ---------- Conexión con el puente ----------
+const ajustes = () => ({ url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' });
 async function llamar(accion) {
   const { url, clave } = ajustes();
   const r = await fetch(url + '?accion=' + encodeURIComponent(accion) + '&clave=' + encodeURIComponent(clave));
@@ -77,28 +128,196 @@ async function llamar(accion) {
   return j.data;
 }
 
-function mostrar(id) {
-  ['config', 'vista'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+function mostrar(vista) {
+  $('config').classList.toggle('hidden', vista !== 'config');
+  $('inicio').classList.toggle('hidden', vista !== 'inicio');
+  $('nav').classList.toggle('hidden', vista !== 'inicio');
 }
 
-async function cargar() {
-  $('errVista').classList.add('hidden');
-  $('disp').textContent = '…';
+// ---------- Pantalla de Inicio ----------
+async function cargarInicio() {
+  $('errInicio').classList.add('hidden');
+  $('btnRecargar').classList.add('gira');
+  $('contenido').classList.add('cargando');
   try {
-    const d = await llamar('ping');
-    const dash = d.dashboard;
-    $('disp').textContent = pesos(dash['Disponible']);
-    $('hora').textContent = 'Leído del Sheet: ' + new Date(d.hora).toLocaleString('es-MX');
-    const filas = ['Ingreso esperado', 'Ingreso recibido', 'Gasto variable', 'Presupuesto variable', 'Deuda total en tarjetas'];
-    $('filas').innerHTML = filas.map((k) =>
-      '<div class="row"><span>' + k + '</span><span class="num" style="font-weight:700">' + pesos(dash[k]) + '</span></div>'
-    ).join('');
+    const d = await llamar('inicio');
+    localStorage.setItem('ultimoInicio', JSON.stringify(d));
+    pintarInicio(d);
   } catch (e) {
-    $('errVista').textContent = 'No se pudo leer: ' + e.message;
-    $('errVista').classList.remove('hidden');
+    $('errInicio').textContent = 'No se pudo actualizar: ' + e.message;
+    $('errInicio').classList.remove('hidden');
+  } finally {
+    $('btnRecargar').classList.remove('gira');
+    $('contenido').classList.remove('cargando');
   }
 }
 
+function pintarInicio(d) {
+  const hoy = fechaLocal(d.hoy), mes = fechaLocal(d.mes);
+  const nombreMes = MESES[mes.getMonth()];
+  $('fechaTxt').textContent = d.esMesActual
+    ? DIAS[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MESES[hoy.getMonth()] + ' · día ' + d.diaMes + ' de ' + d.diasMes
+    : 'Viendo ' + nombreMes + ' ' + mes.getFullYear() + (d.mesCerrado ? ' · mes cerrado' : '');
+  const cv = d.comoVamos;
+  const quedaVar = cv.variable.plan - cv.variable.real;
+  const diasRestan = Math.max(1, d.diasMes - d.diaMes + 1);
+  let h = '';
+
+  // Disponible
+  h += '<div class="hero">'
+    + '<div><div style="font-size:13px;font-weight:500;opacity:.85">Disponible del mes</div>'
+    + '<div class="num" style="font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.05">' + pesos(d.disponible) + '</div></div>'
+    + (d.mesCerrado ? '' : '<div class="chip">Cierre estimado: ' + (d.cierre >= 0 ? '+' : '') + pesos(d.cierre) + (d.cierre >= 0 ? ' a favor' : ' en contra') + '</div>')
+    + '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="font-size:12px;opacity:.9"><span>Gasto variable usado</span><span class="num">' + Math.round(d.pctVar * 100) + '% · mes al ' + Math.round(d.pctMes * 100) + '%</span></div>'
+    + '<div style="height:8px;border-radius:4px;background:rgba(255,255,255,.22);position:relative"><div style="position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#FFF;width:' + Math.min(100, d.pctVar * 100) + '%"></div>'
+    + '<div style="position:absolute;left:' + Math.min(100, d.pctMes * 100) + '%;top:-3px;width:2px;height:14px;background:#FDE68A"></div></div></div>'
+    + '</div>';
+
+  // Cómo vamos
+  const linea = (titulo, real, plan, partes, notaHtml) =>
+    '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="font-size:14px"><span style="font-weight:600">' + titulo + '</span><span class="num" style="color:var(--mu)">' + pesos(real) + ' <span style="color:var(--mu2)">de ' + pesos(plan) + '</span></span></div>'
+    + '<div class="bar">' + partes.map((p) => '<div style="width:' + pct(p[0], plan) + '%;background:' + p[1] + '"></div>').join('') + '</div>' + notaHtml + '</div>';
+  const leyenda = (c1, c2, pagado, prog, extra) => '<div class="leg"><span><i class="sq" style="background:' + c1 + '"></i><span class="num">Pagado ' + pesos(pagado) + '</span></span>'
+    + (prog > 0.5 ? '<span><i class="sq" style="background:' + c2 + '"></i><span class="num">Programado ' + pesos(prog) + '</span></span>' : '') + (extra || '') + '</div>';
+  const quedaFijo = cv.fijo.plan - cv.fijo.real;
+  h += '<div class="card"><h2>Cómo vamos</h2>'
+    + linea('Ingresos', cv.ingresos.real, cv.ingresos.plan, [[cv.ingresos.real, '#64748B']],
+      '<div class="small">' + (cv.ingresos.real >= cv.ingresos.plan ? 'Ya llegó todo lo esperado' : 'Faltan ' + pesos(cv.ingresos.plan - cv.ingresos.real) + ' por llegar') + '</div>')
+    + linea('Gasto fijo', cv.fijo.real, cv.fijo.plan, [[cv.fijo.pagado, '#15803D'], [cv.fijo.programado, '#86EFAC']],
+      leyenda('#15803D', '#86EFAC', cv.fijo.pagado, cv.fijo.programado, '<span class="num" style="color:' + (quedaFijo >= 0 ? '#15803D' : '#B91C1C') + ';font-weight:600">' + (quedaFijo >= 0 ? 'Quedan ' + pesos(quedaFijo) : 'Pasados por ' + pesos(-quedaFijo)) + '</span>'))
+    + linea('Gasto variable', cv.variable.real, cv.variable.plan, [[cv.variable.pagado, '#C2410C'], [cv.variable.programado, '#FDBA74']],
+      leyenda('#C2410C', '#FDBA74', cv.variable.pagado, cv.variable.programado)
+      + '<div class="num" style="font-size:12px;font-weight:600;color:' + (quedaVar >= 0 ? '#C2410C' : '#B91C1C') + '">'
+      + (quedaVar >= 0 ? 'Quedan ' + pesos(quedaVar) + (d.esMesActual ? ' para ' + diasRestan + ' días · ' + pesos(quedaVar / diasRestan) + ' al día' : '') : 'Pasados por ' + pesos(-quedaVar)) + '</div>')
+    + '</div>';
+
+  // Alertas
+  if (d.alertas.length) {
+    h += '<div style="display:flex;flex-direction:column;gap:10px">';
+    d.alertas.slice(0, 2).forEach((a, i) => {
+      const rojo = i === 0;
+      const txt = a.plan > 0 ? 'Te pasaste ' + Math.round((a.real / a.plan - 1) * 100) + '% en ' + corto(a.cat) : corto(a.cat) + ' no tenía presupuesto';
+      h += '<div class="alerta" style="background:' + (rojo ? '#FEF2F2;border:1px solid #FECACA' : '#FFF7ED;border:1px solid #FED7AA') + '">'
+        + '<div class="ic" style="background:' + (rojo ? '#DC2626' : '#EA580C') + '">!</div>'
+        + '<div style="display:flex;flex-direction:column;gap:2px"><div style="font-size:14px;font-weight:700;color:' + (rojo ? '#B91C1C' : '#9A3412') + '">' + esc(txt) + '</div>'
+        + '<div class="num" style="font-size:12.5px;color:' + (rojo ? '#7F1D1D' : '#7C2D12') + '">Llevan ' + pesos(a.real) + ' y el límite era ' + pesos(a.plan) + '</div></div></div>';
+    });
+    if (d.alertas.length > 2) h += '<div class="small" style="padding:0 6px">Y ' + (d.alertas.length - 2) + ' más: ' + d.alertas.slice(2).map((a) => esc(corto(a.cat))).join(', ') + '</div>';
+    h += '</div>';
+  }
+
+  // Ritmo
+  h += graficaRitmo(d.ritmo, d.esMesActual ? d.diaMes : d.diasMes, mes);
+
+  // Dona
+  h += dona(d.porCat);
+
+  // MSI
+  const m = d.msi;
+  const sig = MESES[(mes.getMonth() + 1) % 12], des = MESES[(mes.getMonth() + 2) % 12];
+  if (m.lista.length) {
+    h += '<div class="card"><h2>Meses sin intereses</h2>'
+      + '<div class="grid2"><div class="nota" style="display:flex;flex-direction:column;gap:2px"><span class="small">Por pagar en total</span><b class="num" style="font-size:18px">' + pesos(m.pendiente) + '</b></div>'
+      + '<div class="nota" style="display:flex;flex-direction:column;gap:2px"><span class="small">Mensualidad ' + sig + '</span><b class="num" style="font-size:18px">' + pesos(m.mensualSiguiente) + '</b></div></div>'
+      + (m.terminanSiguiente ? '<div class="nota" style="background:#F0FDF4;color:#14532D">En ' + sig + ' terminan ' + m.terminanSiguiente + '. Desde ' + des + ' quedan <b class="num">' + pesos(m.mensualDespues) + '</b> al mes.</div>' : '');
+    m.lista.slice(0, 3).forEach((x) => {
+      const fin = fechaLocal(x.termina);
+      h += '<div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--ln)"><div class="row" style="font-size:13.5px"><span style="font-weight:600">' + esc(x.desc) + '</span><span class="num" style="font-weight:700">' + pesos(x.cuota) + '/mes</span></div>'
+        + '<div class="bar" style="height:5px"><div style="width:' + (x.k / x.n * 100) + '%;background:var(--ac)"></div></div>'
+        + '<div class="row small num"><span>' + x.k + ' de ' + x.n + ' · ' + esc(x.cuenta) + '</span><span' + (x.k + 1 === x.n ? ' style="color:#15803D;font-weight:600">Termina en ' + MESES[fin.getMonth()] : '>Faltan ' + pesos(x.pendiente)) + '</span></div></div>';
+    });
+    if (m.lista.length > 3) {
+      const resto = m.lista.slice(3);
+      h += '<div class="row" style="font-size:13px;color:var(--mu);padding-top:6px;border-top:1px solid var(--ln)"><span>+ ' + resto.length + ' más</span><span class="num">' + pesos(resto.reduce((t, x) => t + x.cuota, 0)) + '/mes</span></div>'
+        + '<div class="small">' + resto.map((x) => esc(x.desc)).join(', ') + '</div>';
+    }
+    h += '</div>';
+  }
+
+  // Próximos pagos
+  if (d.pagos.length) {
+    h += '<div class="card" style="gap:4px"><h2 style="padding-bottom:6px">Próximos pagos</h2>';
+    d.pagos.slice(0, 5).forEach((p) => {
+      const f = fechaLocal(p.fecha);
+      const dias = Math.round((f - hoy) / 86400000);
+      const urge = dias <= 3;
+      const nombre = p.cuenta.replace(/^TDC /, '').replace(/^Por pagar - /, '');
+      const detalle = dias < 0 ? 'Venció hace ' + (-dias) + ' días' : dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : urge ? 'En ' + dias + ' días'
+        : (p.tipo === 'TDC' ? (p.estado ? 'Pago para no generar intereses' : 'Estimado · falta el estado de cuenta') : 'Mensualidad');
+      h += '<div class="pago"><div class="fecha" style="' + (urge ? 'background:#FEE2E2;color:#B91C1C' : '') + '"><b>' + f.getDate() + '</b><span>' + MESES[f.getMonth()].slice(0, 3).toUpperCase() + '</span></div>'
+        + '<div style="flex:1;display:flex;flex-direction:column;gap:1px"><div style="font-size:14px;font-weight:600">' + esc(nombre) + '</div><div style="font-size:12px;' + (urge ? 'color:#B91C1C;font-weight:600' : 'color:var(--mu2)') + '">' + detalle + '</div></div>'
+        + '<div class="num" style="font-size:14px;font-weight:700">' + (p.tipo === 'TDC' && !p.estado ? '~' : '') + pesos(p.monto) + '</div></div>';
+    });
+    h += '</div>';
+  }
+
+  // Saldos rápidos
+  const c = d.cuentas;
+  h += '<div class="grid2">'
+    + '<div class="mini"><span class="small">Débito Issac</span><b class="num">' + pesos(c.debitoIssac) + '</b></div>'
+    + '<div class="mini"><span class="small">Débito Ana</span><b class="num">' + pesos(c.debitoAna) + '</b></div>'
+    + '<div class="mini"><span class="small">Les deben</span><b class="num" style="color:#15803D">' + pesos(c.porCobrar) + '</b></div>'
+    + '<div class="mini"><span class="small">Deuda en tarjetas</span><b class="num" style="color:#B91C1C">' + pesos(c.deudaTarjetas) + '</b></div>'
+    + '</div>';
+
+  $('contenido').innerHTML = h;
+  $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+}
+
+function graficaRitmo(r, hasta, mes) {
+  const W = 322, H = 170, x0 = 8, x1 = 314, yb = 150, yt = 14;
+  const max = Math.max(r.presupuesto, ...r.actual, ...r.anterior, 1) * 1.08;
+  const X = (i, n) => x0 + (n > 1 ? i / (n - 1) : 0) * (x1 - x0);
+  const Y = (v) => yb - v / max * (yb - yt);
+  const pts = (a, n) => a.map((v, i) => X(i, n).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
+  const act = r.actual, ant = r.anterior;
+  const ult = act.length ? act[act.length - 1] : 0;
+  const antMismoDia = ant[Math.min(act.length, ant.length) - 1] || 0;
+  const xh = X(act.length - 1, r.diasMes);
+  const yl = Y(r.presupuesto);
+  const mesAnt = MESES[(mes.getMonth() + 11) % 12];
+  const diff = ult - antMismoDia;
+  const nota = Math.abs(diff) < Math.max(200, ult * 0.03)
+    ? 'Van igual que ' + mesAnt + ' a estas alturas (' + pesos(ult) + ' contra ' + pesos(antMismoDia) + ').'
+    : diff > 0 ? 'Van ' + pesos(diff) + ' arriba de ' + mesAnt + ' a estas alturas.'
+    : 'Van ' + pesos(-diff) + ' abajo de ' + mesAnt + ' a estas alturas.';
+  return '<div class="card"><div><h2>Ritmo del gasto variable</h2><div class="sub">Acumulado día a día, ' + MESES[mes.getMonth()] + ' contra ' + mesAnt + '</div></div>'
+    + '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Gasto variable acumulado: ' + pesos(ult) + ' al día ' + act.length + '">'
+    + '<line x1="' + x0 + '" y1="' + yb + '" x2="' + x1 + '" y2="' + yb + '" stroke="#F1F5F9"/>'
+    + '<line x1="' + x0 + '" y1="' + yl + '" x2="' + x1 + '" y2="' + yl + '" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="5 4"/>'
+    + '<text x="' + x1 + '" y="' + (yl - 6) + '" text-anchor="end" font-family="Inter" font-size="10.5" font-weight="600" fill="#B91C1C">Límite ' + pesos(r.presupuesto) + '</text>'
+    + '<polyline fill="none" stroke="#94A3B8" stroke-width="2" stroke-linejoin="round" points="' + pts(ant, ant.length) + '"/>'
+    + '<polyline fill="none" stroke="#4F46E5" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + pts(act, r.diasMes) + '"/>'
+    + (act.length ? '<circle cx="' + xh + '" cy="' + Y(ult) + '" r="5" fill="#4F46E5" stroke="#FFF" stroke-width="2"/>' : '')
+    + '<text x="' + x0 + '" y="166" font-family="Inter" font-size="10" fill="#64748B">Día 1</text>'
+    + '<text x="' + Math.min(Math.max(xh, 40), 280) + '" y="166" text-anchor="middle" font-family="Inter" font-size="10" font-weight="700" fill="#0F172A">Día ' + act.length + '</text>'
+    + '<text x="' + x1 + '" y="166" text-anchor="end" font-family="Inter" font-size="10" fill="#64748B">' + r.diasMes + '</text></svg>'
+    + '<div class="leg"><span><i class="sq" style="width:14px;height:3px;background:#4F46E5"></i>' + MESES[mes.getMonth()] + '</span><span><i class="sq" style="width:14px;height:3px;background:#94A3B8"></i>' + mesAnt + '</span></div>'
+    + '<div class="nota">' + nota + ' ' + mesAnt.charAt(0).toUpperCase() + mesAnt.slice(1) + ' cerró en ' + pesos(ant[ant.length - 1] || 0) + '.</div></div>';
+}
+
+function dona(cats) {
+  const total = cats.reduce((t, c) => t + c.real, 0);
+  if (!total) return '';
+  const top = cats.slice(0, 6), resto = cats.slice(6).reduce((t, c) => t + c.real, 0);
+  const items = top.map((c) => ({ n: corto(c.cat), v: c.real, col: color(c.cat) }));
+  if (resto > 0) items.push({ n: 'Otras', v: resto, col: '#CBD5E1' });
+  const R = 54, C = 2 * Math.PI * R;
+  let acc = 0, arcos = '';
+  items.forEach((it) => {
+    const L = it.v / total * C;
+    arcos += '<circle cx="68" cy="68" r="' + R + '" stroke="' + it.col + '" stroke-dasharray="' + Math.max(0, L - 2).toFixed(1) + ' ' + C.toFixed(1) + '" stroke-dashoffset="' + (-acc).toFixed(1) + '"/>';
+    acc += L;
+  });
+  return '<div class="card"><h2>Gastos del mes</h2><div style="display:flex;gap:14px;align-items:center">'
+    + '<div style="width:136px;height:136px;flex:none;position:relative"><svg width="136" height="136" viewBox="0 0 136 136" role="img" aria-label="Gastos del mes por categoría"><g transform="rotate(-90 68 68)" fill="none" stroke-width="18">' + arcos + '</g></svg>'
+    + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="small" style="font-size:11px">Total</div><div class="num" style="font-size:16px;font-weight:800">' + pesos(total) + '</div></div></div>'
+    + '<div style="flex:1;display:flex;flex-direction:column;gap:7px;font-size:12.5px">'
+    + items.map((it) => '<div style="display:flex;align-items:center;gap:7px"><i class="sq" style="width:9px;height:9px;border-radius:5px;background:' + it.col + ';flex:none"></i><span style="flex:1">' + esc(it.n) + '</span><span class="num" style="font-weight:600">' + pesos(it.v) + '</span></div>').join('')
+    + '</div></div></div>';
+}
+
+// ---------- Eventos ----------
 $('btnGuardar').onclick = async () => {
   const url = $('url').value.trim(), clave = $('clave').value.trim();
   $('errConfig').classList.add('hidden');
@@ -107,30 +326,50 @@ $('btnGuardar').onclick = async () => {
     $('errConfig').classList.remove('hidden');
     return;
   }
+  const antes = ajustes();
   localStorage.setItem('puenteUrl', url);
   localStorage.setItem('puenteClave', clave);
   try {
     await llamar('ping');
-    mostrar('vista');
-    cargar();
+    mostrar('inicio');
+    cargarInicio();
   } catch (e) {
+    localStorage.setItem('puenteUrl', antes.url);
+    localStorage.setItem('puenteClave', antes.clave);
     $('errConfig').textContent = 'No conectó: ' + e.message;
     $('errConfig').classList.remove('hidden');
   }
 };
-
-$('btnRecargar').onclick = cargar;
-$('btnCambiar').onclick = () => {
-  const a = ajustes();
-  $('url').value = a.url;
+$('btnCancelar').onclick = () => mostrar('inicio');
+$('btnRecargar').onclick = cargarInicio;
+$('btnAjustes').onclick = () => {
+  $('url').value = ajustes().url;
   $('clave').value = '';
+  $('btnCancelar').classList.remove('hidden');
   mostrar('config');
 };
+document.querySelectorAll('nav button').forEach((b) => {
+  b.onclick = () => {
+    const f = Number(b.dataset.fase);
+    if (f === 0) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    toast('Esta pantalla llega en la Fase ' + f);
+  };
+});
+// Al regresar a la app (por ejemplo, después de registrar en AppSheet), se actualiza sola
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ajustes().clave && !$('inicio').classList.contains('hidden')) cargarInicio();
+});
 
-// Al abrir
-if (ajustes().url && ajustes().clave) { mostrar('vista'); cargar(); } else { mostrar('config'); }
+// ---------- Arranque ----------
+if (ajustes().url && ajustes().clave) {
+  mostrar('inicio');
+  const guardado = localStorage.getItem('ultimoInicio');
+  if (guardado) { try { pintarInicio(JSON.parse(guardado)); } catch (e) {} }
+  cargarInicio();
+} else {
+  mostrar('config');
+}
 
-// Permite instalarla como app
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
