@@ -141,6 +141,7 @@
         </button>
       </div>
     </div>
+    <div id="iniMes" class="mesnav hidden" style="align-self:center"><button id="iniAnt" aria-label="Mes anterior">‹</button><span id="iniMesTxt" style="min-width:150px"></span><button id="iniSig" aria-label="Mes siguiente">›</button></div>
     <div id="errInicio" class="err hidden"></div>
     <div id="contenido"></div>
   </section>
@@ -237,15 +238,20 @@ function mostrar(vista) {
 }
 
 // ---------- Pantalla de Inicio ----------
+const INI = { mes: null, meses: [] }; // mes = null: el mes en curso
+const claveInicio = () => (INI.mes ? 'inicio_' + INI.mes : 'ultimoInicio');
 async function cargarInicio() {
   $('errInicio').classList.add('hidden');
   $('btnRecargar').classList.add('gira');
   $('contenido').classList.add('cargando');
+  const pedido = INI.mes;
   try {
-    const d = await llamar('inicio');
-    localStorage.setItem('ultimoInicio', JSON.stringify(d));
+    const d = await llamar('inicio', pedido ? { mes: pedido } : {});
+    localStorage.setItem(pedido ? 'inicio_' + pedido : 'ultimoInicio', JSON.stringify(d));
+    if (INI.mes !== pedido) return; // ya se cambió de mes mientras cargaba
     pintarInicio(d);
   } catch (e) {
+    if (INI.mes !== pedido) return;
     $('errInicio').textContent = 'No se pudo actualizar: ' + e.message;
     $('errInicio').classList.remove('hidden');
   } finally {
@@ -254,10 +260,35 @@ async function cargarInicio() {
   }
 }
 
+function irMesInicio(paso) {
+  const lista = INI.meses;
+  if (!lista.length) return;
+  const i = lista.indexOf(INI.mes || lista[lista.length - 1]) + paso;
+  if (i < 0 || i >= lista.length) return;
+  INI.mes = i === lista.length - 1 ? null : lista[i];
+  const g = localStorage.getItem(claveInicio());
+  if (g) { try { pintarInicio(JSON.parse(g)); } catch (e) {} } else { $('contenido').innerHTML = '<div class="card sub">Cargando ' + MESES[Number(lista[i].slice(5, 7)) - 1] + '…</div>'; pintarMesInicio(); }
+  window.scrollTo(0, 0);
+  cargarInicio();
+}
+
+function pintarMesInicio() {
+  const lista = INI.meses, actual = INI.mes || lista[lista.length - 1];
+  $('iniMes').classList.toggle('hidden', lista.length < 2);
+  if (!actual) return;
+  const i = lista.indexOf(actual);
+  $('iniMesTxt').textContent = cap(MESES[Number(actual.slice(5, 7)) - 1]) + ' ' + actual.slice(0, 4) + (INI.mes ? '' : ' · hoy');
+  $('iniAnt').disabled = i <= 0; $('iniSig').disabled = i < 0 || i >= lista.length - 1;
+  $('iniAnt').style.opacity = i <= 0 ? .35 : 1; $('iniSig').style.opacity = i >= lista.length - 1 ? .35 : 1;
+}
+
 function pintarInicio(d) {
   const hoy = fechaLocal(d.hoy), mes = fechaLocal(d.mes);
   const nombreMes = MESES[mes.getMonth()];
+  if (d.meses) INI.meses = d.meses;
+  pintarMesInicio();
   $('saludoTxt').textContent = 'Hola' + (d.saludo ? ', ' + d.saludo : '');
+  if (d.pasado) { pintarCierre(d); return; }
   $('fechaTxt').textContent = d.esMesActual
     ? DIAS[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MESES[hoy.getMonth()] + ' · día ' + d.diaMes + ' de ' + d.diasMes
     : 'Viendo ' + nombreMes + ' ' + mes.getFullYear() + (d.mesCerrado ? ' · mes cerrado' : '');
@@ -366,6 +397,50 @@ function pintarInicio(d) {
   $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
 }
 
+// Inicio de un mes que ya cerró
+function pintarCierre(d) {
+  const mes = fechaLocal(d.mes), nm = MESES[mes.getMonth()], c = d.cierre, cv = d.comoVamos;
+  $('fechaTxt').textContent = 'Así cerró ' + nm + ' ' + mes.getFullYear();
+  const pos = c.resultado >= 0;
+  let h = '<div class="hero" style="background:' + (pos ? '#15803D' : '#334155') + '">'
+    + '<div><div style="font-size:13px;font-weight:500;opacity:.85">Resultado de ' + nm + '</div>'
+    + '<div class="num" style="font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.05">' + (pos ? '+' : '−') + pesos(Math.abs(c.resultado)) + '</div></div>'
+    + '<div style="font-size:13px;opacity:.92;line-height:1.4">' + (pos ? 'Entró más de lo que salió: les sobraron ' + pesos(c.resultado) + '.' : 'Salió ' + pesos(-c.resultado) + ' más de lo que entró.') + '</div></div>';
+
+  // A dónde se fue el dinero
+  const fila = (t, v, sub) => '<div class="row" style="padding:8px 0;border-top:1px solid var(--ln);font-size:14px"><span style="display:flex;flex-direction:column;gap:1px"><span style="font-weight:600">' + t + '</span>' + (sub ? '<span class="small">' + sub + '</span>' : '') + '</span><b class="num" style="color:' + (v >= 0 ? '#15803D' : 'var(--tx)') + '">' + (v >= 0 ? '+' : '−') + pesos(Math.abs(v)) + '</b></div>';
+  h += '<div class="card" style="gap:0"><h2 style="padding-bottom:8px">Entradas y salidas</h2>'
+    + fila('Ingresos', c.ingresos, 'Plan: ' + pesos(cv.ingresos.plan))
+    + (c.prestamos ? fila('Préstamos que recibieron', c.prestamos) : '')
+    + fila('Gasto fijo', -c.gastoFijo, 'Presupuesto: ' + pesos(cv.fijo.plan))
+    + fila('Gasto variable', -c.gastoVariable, 'Presupuesto: ' + pesos(cv.variable.plan))
+    + (c.creditos ? fila('Pagos a créditos', -c.creditos) : '')
+    + (c.ahorro ? fila(c.ahorro > 0 ? 'Ahorro' : 'Sacaron del ahorro', -c.ahorro) : '')
+    + (c.terceros ? fila(c.terceros < 0 ? 'Prestado a otros' : 'Les pagaron préstamos', c.terceros, 'Lo que prestaron menos lo que les regresaron') : '')
+    + '<div class="row" style="padding:10px 0 0;border-top:2px solid #E2E8F0;font-size:15px"><b>Resultado</b><b class="num" style="color:' + (pos ? '#15803D' : '#B91C1C') + '">' + (pos ? '+' : '−') + pesos(Math.abs(c.resultado)) + '</b></div></div>';
+
+  // Contra el presupuesto
+  const lista = (titulo, xs, rojo) => '<div class="card" style="gap:0"><h2 style="padding-bottom:8px">' + titulo + '</h2>'
+    + xs.map((a) => '<div style="display:flex;flex-direction:column;gap:5px;padding:9px 0;border-top:1px solid var(--ln)"><div class="row" style="font-size:14px"><span style="font-weight:600">' + esc(corto(a.cat)) + '</span><b class="num" style="color:' + (rojo ? '#B91C1C' : '#15803D') + '">' + (rojo ? '+' : '') + pesos(Math.abs(a.real - a.plan)) + '</b></div>'
+      + '<div class="bar"><div style="width:' + (rojo ? 100 : pct(a.real, a.plan)) + '%;background:' + (rojo ? '#DC2626' : '#16A34A') + '"></div></div>'
+      + '<span class="small num">Gastaron ' + pesos(a.real) + ' de ' + pesos(a.plan) + '</span></div>').join('') + '</div>';
+  if (d.alertas.length) h += lista('Donde se pasaron', d.alertas, true);
+  if (d.sobras.length) h += lista('Donde sobró', d.sobras.slice(0, 5), false);
+
+  h += graficaRitmo(d.ritmo, d.diasMes, mes);
+  h += dona(d.porCat);
+
+  if (d.msi.lista.length) {
+    h += '<div class="card" style="gap:0"><div class="row" style="padding-bottom:8px"><h2>Meses sin intereses</h2><b class="num">' + pesos(d.msi.total) + '</b></div>'
+      + '<div class="small" style="padding-bottom:6px">Mensualidades que cayeron en ' + nm + ' (' + d.msi.lista.length + ' compras)</div>'
+      + d.msi.lista.slice(0, 6).map((x) => '<div class="row" style="padding:7px 0;border-top:1px solid var(--ln);font-size:13px"><span>' + esc(x.desc) + ' <span class="small">' + x.k + ' de ' + x.n + '</span></span><b class="num">' + pesos(x.cuota) + '</b></div>').join('')
+      + (d.msi.lista.length > 6 ? '<div class="small" style="padding-top:6px">+ ' + (d.msi.lista.length - 6) + ' más: ' + d.msi.lista.slice(6).map((x) => esc(x.desc)).join(', ') + '</div>' : '') + '</div>';
+  }
+  h += '<div class="small" style="text-align:center;padding:0 10px">Para ver cada gasto de ' + nm + ', ve a Gastos y cambia el mes.</div>';
+  $('contenido').innerHTML = h;
+  $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+}
+
 function graficaRitmo(r, hasta, mes) {
   const W = 322, H = 170, x0 = 8, x1 = 314, yb = 150, yt = 14;
   const max = Math.max(r.presupuesto, ...r.actual, ...r.anterior, 1) * 1.08;
@@ -379,11 +454,15 @@ function graficaRitmo(r, hasta, mes) {
   const yl = Y(r.presupuesto);
   const mesAnt = MESES[(mes.getMonth() + 11) % 12];
   const diff = ult - antMismoDia;
-  const nota = Math.abs(diff) < Math.max(200, ult * 0.03)
+  const cerrado = act.length >= r.diasMes;
+  const sinAnt = !ant.length;
+  const nota = sinAnt ? (cerrado ? 'Cerró en ' + pesos(ult) + ' de gasto variable; el límite era ' + pesos(r.presupuesto) + '.' : 'Llevan ' + pesos(ult) + ' de gasto variable.')
+    : cerrado ? (Math.abs(diff) < Math.max(200, ult * 0.03) ? 'Cerró casi igual que ' + mesAnt + ' (' + pesos(ult) + ' contra ' + pesos(antMismoDia) + ').' : 'Cerró ' + pesos(Math.abs(diff)) + (diff > 0 ? ' arriba' : ' abajo') + ' de ' + mesAnt + ' (' + pesos(ult) + ' contra ' + pesos(antMismoDia) + ').')
+    : Math.abs(diff) < Math.max(200, ult * 0.03)
     ? 'Van igual que ' + mesAnt + ' a estas alturas (' + pesos(ult) + ' contra ' + pesos(antMismoDia) + ').'
     : diff > 0 ? 'Van ' + pesos(diff) + ' arriba de ' + mesAnt + ' a estas alturas.'
     : 'Van ' + pesos(-diff) + ' abajo de ' + mesAnt + ' a estas alturas.';
-  return '<div class="card"><div><h2>Ritmo del gasto variable</h2><div class="sub">Acumulado día a día, ' + MESES[mes.getMonth()] + ' contra ' + mesAnt + '</div></div>'
+  return '<div class="card"><div><h2>Ritmo del gasto variable</h2><div class="sub">Acumulado día a día' + (sinAnt ? ' en ' + MESES[mes.getMonth()] : ', ' + MESES[mes.getMonth()] + ' contra ' + mesAnt) + '</div></div>'
     + '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Gasto variable acumulado: ' + pesos(ult) + ' al día ' + act.length + '">'
     + '<line x1="' + x0 + '" y1="' + yb + '" x2="' + x1 + '" y2="' + yb + '" stroke="#F1F5F9"/>'
     + '<line x1="' + x0 + '" y1="' + yl + '" x2="' + x1 + '" y2="' + yl + '" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="5 4"/>'
@@ -394,8 +473,8 @@ function graficaRitmo(r, hasta, mes) {
     + '<text x="' + x0 + '" y="166" font-family="Inter" font-size="10" fill="#64748B">Día 1</text>'
     + '<text x="' + Math.min(Math.max(xh, 40), 280) + '" y="166" text-anchor="middle" font-family="Inter" font-size="10" font-weight="700" fill="#0F172A">Día ' + act.length + '</text>'
     + '<text x="' + x1 + '" y="166" text-anchor="end" font-family="Inter" font-size="10" fill="#64748B">' + r.diasMes + '</text></svg>'
-    + '<div class="leg"><span><i class="sq" style="width:14px;height:3px;background:#4F46E5"></i>' + MESES[mes.getMonth()] + '</span><span><i class="sq" style="width:14px;height:3px;background:#94A3B8"></i>' + mesAnt + '</span></div>'
-    + '<div class="nota">' + nota + ' ' + mesAnt.charAt(0).toUpperCase() + mesAnt.slice(1) + ' cerró en ' + pesos(ant[ant.length - 1] || 0) + '.</div></div>';
+    + '<div class="leg"><span><i class="sq" style="width:14px;height:3px;background:#4F46E5"></i>' + MESES[mes.getMonth()] + '</span>' + (sinAnt ? '' : '<span><i class="sq" style="width:14px;height:3px;background:#94A3B8"></i>' + mesAnt + '</span>') + '</div>'
+    + '<div class="nota">' + nota + (sinAnt || cerrado ? '' : ' ' + cap(mesAnt) + ' cerró en ' + pesos(ant[ant.length - 1] || 0) + '.') + '</div></div>';
 }
 
 function dona(cats) {
@@ -1211,6 +1290,7 @@ function pintarPres() {
   let h = '<div class="row" style="align-items:center;padding:2px 4px"><h1>Presupuesto</h1><button class="iconbtn" id="btnNuevaCat" style="width:auto;padding:0 14px;font:600 13px Inter,sans-serif">+ Categoría</button></div>'
     + '<div class="tabs dos"><button data-ptab="plan" class="' + (PR.tab === 'plan' ? 'on' : '') + '">Planear ' + nomMes(PR.mesPlan) + '</button><button data-ptab="actual" class="' + (PR.tab === 'actual' ? 'on' : '') + '">' + cap(nomMes(mesClave(new Date()))) + ' (en curso)</button></div>';
   if (PR.form === 'categoria') h = htmlFormCategoria();
+  else if (PR.form === 'rec' && d) h = htmlFormRecurrente(d);
   else if (!d) h += '<div class="card sub">Cargando presupuesto…</div>';
   else h += PR.tab === 'plan' ? htmlPlan(d) : htmlActual(d);
   $('presCont').innerHTML = h;
@@ -1302,6 +1382,7 @@ function htmlPlan(d) {
   // Compromisos y categorías
   h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Compromisos (se mueven en Cuentas)</b><span class="num" style="font-weight:700">' + pesos(comp) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
     + d.detalleCompromisos.map((x) => '<div class="pfila" style="flex-direction:row;justify-content:space-between"><span style="font-size:14px;font-weight:600">' + esc(nomCta(x.cuenta)) + '</span><span class="num" style="font-weight:700;color:var(--mu)">' + pesos(x.monto) + '</span></div>').join('') + '</div></div>';
+  h += htmlCargosFijos(d);
   [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
     const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
     h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + titulo + '</b><span class="num" style="font-weight:700">' + pesos(sumV(cs)) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
@@ -1389,6 +1470,47 @@ function htmlActual(d) {
   return h;
 }
 
+// Cargos fijos (hoja Recurrentes): se ven y se editan aquí
+function htmlCargosFijos(d) {
+  const recs = d.recurrentes || [];
+  const activos = recs.filter((r) => r.activo), total = activos.reduce((t, r) => t + r.importe, 0);
+  let h = '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Cargos fijos (se programan solos cada mes)</b><span class="num" style="font-weight:700">' + pesos(total) + '</span></div>'
+    + '<div class="card" style="padding:2px 14px;gap:0">';
+  h += '<button class="reg" id="togRec" style="padding:12px 0"><span class="tx"><b>' + activos.length + ' cargos activos' + (recs.length > activos.length ? ' · ' + (recs.length - activos.length) + ' pausados' : '') + '</b><span class="small">Renta, servicios, suscripciones… Pica para ' + (PR.verRec ? 'ocultarlos' : 'verlos y editarlos') + '</span></span><span style="font-size:16px;color:var(--mu2)">' + (PR.verRec ? '▴' : '▾') + '</span></button>';
+  if (PR.verRec) {
+    h += recs.map((r) => '<button class="reg" data-rec="' + esc(r.id) + '" style="' + (r.activo ? '' : 'opacity:.5') + '"><div class="fecha" style="width:40px"><b>' + r.dia + '</b><span>DÍA</span></div>'
+      + '<span class="tx"><b>' + esc(r.desc) + '</b><span class="small">' + esc(corto(r.cat)) + ' · ' + esc(nomCta(r.cuenta)) + (r.activo ? '' : ' · Pausado') + '</span></span>'
+      + '<span class="num" style="font-size:14px;font-weight:700">' + pesos2(r.importe) + '</span></button>').join('')
+      + '<button class="opc" id="btnNuevoRec" style="height:40px;margin:8px 0 12px;border-radius:12px;font-size:13px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">+ Agregar cargo fijo</button>';
+  }
+  return h + '</div></div>';
+}
+
+function htmlFormRecurrente(d) {
+  const v = PR.vals, nuevo = !v.id;
+  const cats = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto');
+  const ctas = (d.cuentasActivas || []).filter((c) => ['TDC', 'Débito', 'Efectivo', 'Ahorro'].includes(c.tipo));
+  const sel = (id, campo, ops) => '<select id="' + id + '" data-rv="' + campo + '" style="width:190px">' + ops.map((o) => '<option value="' + esc(o[0]) + '"' + (String(v[campo]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
+  const hoyD = new Date().getDate();
+  const aviso = nuevo
+    ? (!v.dia ? 'Si su día de este mes todavía no llega, también lo programo para este mes.' : Number(v.dia) > hoyD ? 'Como el día ' + v.dia + ' aún no llega, también lo programo para este mes.' : 'Este mes ya pasó el día ' + v.dia + ', así que empieza a programarse el próximo mes.')
+    : v.activo ? 'Si este mes todavía no llega su día, el cargo programado también se actualiza.' : 'Pausado: deja de programarse. Si este mes todavía no llega su día, quito el cargo programado.';
+  return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="recVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">' + (nuevo ? 'Nuevo cargo fijo' : 'Cargo fijo') + '</h1></div>'
+    + '<div class="card" style="padding:6px 16px;gap:0">'
+    + '<div class="campo"><label for="rDesc">Descripción</label><input id="rDesc" data-rv="desc" style="width:190px;text-align:left" placeholder="Ej. Netflix" value="' + esc(v.desc || '') + '"></div>'
+    + '<div class="campo"><label for="rImp">Monto</label><input id="rImp" data-rv="importe" inputmode="decimal" style="width:190px" placeholder="$0" value="' + esc(v.importe == null ? '' : v.importe) + '"></div>'
+    + '<div class="campo"><label for="rDia">Día del mes</label><input id="rDia" data-rv="dia" inputmode="numeric" style="width:190px" placeholder="1 a 31" value="' + esc(v.dia || '') + '"></div>'
+    + '<div class="campo"><label for="rCat">Categoría</label>' + sel('rCat', 'cat', cats.map((c) => [c.nombre, corto(c.nombre)])) + '</div>'
+    + '<div class="campo"><label for="rCta">Se cobra en</label>' + sel('rCta', 'cuenta', ctas.map((c) => [c.nombre, nomCta(c.nombre)])) + '</div>'
+    + (nuevo ? '' : '<div class="campo"><label>Estado</label><div class="alc"><button data-ract="1" class="' + (v.activo ? 'on' : '') + '">Activo</button><button data-ract="0" class="' + (!v.activo ? 'on' : '') + '">Pausado</button></div></div>')
+    + '</div>'
+    + '<div class="small" style="padding:0 6px;line-height:1.45">' + esc(aviso) + '</div>'
+    + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
+    + '<button class="btn" id="btnGuardarRec"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : nuevo ? 'Agregar cargo fijo' : 'Guardar cambios') + '</button>'
+    + (nuevo ? '' : '<button class="btn peligro' + (PR.confirmaRec ? ' confirmar' : '') + '" id="btnBorrarRec"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.confirmaRec ? 'Toca otra vez para borrarlo' : 'Borrar cargo fijo') + '</button>'
+      + '<div class="small" style="padding:0 6px">Si solo dejará de cobrarse un tiempo, mejor ponlo en Pausado.</div>');
+}
+
 function htmlFormCategoria() {
   const v = PR.vals;
   return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="catVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">Nueva categoría</h1></div>'
@@ -1427,6 +1549,42 @@ function conectarPres() {
   k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.nc] = i.value; if (i.dataset.nc === 'tipo') pintarPres(); }));
   const nc = $('btnNuevaCat'); if (nc) nc.onclick = () => { PR.form = 'categoria'; PR.vals = { tipo: 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
   const cv = $('catVolver'); if (cv) cv.onclick = () => { PR.form = null; PR.err = ''; pintarPres(); };
+  // Cargos fijos
+  const tr = $('togRec'); if (tr) tr.onclick = () => { PR.verRec = !PR.verRec; pintarPres(); };
+  on('[data-rec]', (b) => { const r = (d.recurrentes || []).find((x) => x.id === b.dataset.rec); if (!r) return; PR.form = 'rec'; PR.vals = Object.assign({}, r); PR.err = ''; PR.confirmaRec = false; pintarPres(); window.scrollTo(0, 0); });
+  const nr = $('btnNuevoRec'); if (nr) nr.onclick = () => {
+    const ctas = d.cuentasActivas || [];
+    const cta = ctas.find((c) => c.nombre === (L && L.tarjetaDelDia)) || ctas.find((c) => c.tipo === 'TDC') || ctas[0] || {};
+    const cat = d.categorias.find((c) => c.activa && c.tipo === 'Gasto' && /suscrip/i.test(c.nombre)) || d.categorias.find((c) => c.activa && c.tipo === 'Gasto') || {};
+    PR.form = 'rec'; PR.vals = { activo: true, cat: cat.nombre, cuenta: cta.nombre }; PR.err = ''; pintarPres(); window.scrollTo(0, 0);
+  };
+  const rv = $('recVolver'); if (rv) rv.onclick = () => { PR.form = null; PR.err = ''; PR.confirmaRec = false; pintarPres(); };
+  k.querySelectorAll('[data-rv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.rv] = i.value; }));
+  const rDia = $('rDia'); if (rDia && !PR.vals.id) rDia.addEventListener('change', () => pintarPres());
+  on('[data-ract]', (b) => { PR.vals.activo = b.dataset.ract === '1'; pintarPres(); });
+  const guardarRec = async (datos, msg) => {
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try {
+      const r = await enviar('guardarRecurrente', { recurrente: datos, quien: quien() });
+      const p = r.programados || {};
+      const extra = [p.creados ? 'ya quedó programado este mes' : '', p.actualizados ? 'también cambié el programado de este mes' : '', p.borrados ? 'quité el programado de este mes' : ''].filter(Boolean).join(', ');
+      PR.guardando = false; PR.form = null; PR.confirmaRec = false; PR.verRec = true;
+      await recargar();
+      toast(msg + (extra ? ' · ' + extra : ''));
+    } catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
+  const gr = $('btnGuardarRec'); if (gr) gr.onclick = () => {
+    const v = PR.vals, imp = Number(String(v.importe == null ? '' : v.importe).replace(/[$,\s]/g, '')), dia = Number(v.dia);
+    if (!String(v.desc || '').trim()) { PR.err = 'Falta la descripción'; pintarPres(); return; }
+    if (!(imp > 0)) { PR.err = 'Falta el monto'; pintarPres(); return; }
+    if (!(dia >= 1 && dia <= 31 && Math.round(dia) === dia)) { PR.err = 'El día debe ser del 1 al 31'; pintarPres(); return; }
+    guardarRec({ id: v.id || '', desc: String(v.desc).trim(), importe: imp, dia: dia, cat: v.cat, cuenta: v.cuenta, activo: v.activo !== false }, v.id ? 'Cargo fijo guardado ✓' : 'Cargo fijo agregado ✓');
+  };
+  const br = $('btnBorrarRec'); if (br) br.onclick = () => {
+    if (!PR.confirmaRec) { PR.confirmaRec = true; pintarPres(); return; }
+    guardarRec({ id: PR.vals.id, borrar: true }, 'Cargo fijo borrado');
+  };
+
   const recargar = async () => { Object.keys(localStorage).filter((x) => x.startsWith('pres_') || x.startsWith('reg_')).forEach((x) => localStorage.removeItem(x)); localStorage.removeItem('ultimasListas'); localStorage.removeItem('ultimoInicio'); PR.d = {}; await cargarPresupuesto(); };
   const gp = $('btnGuardarPres');
   if (gp) gp.onclick = async () => {
@@ -1491,6 +1649,8 @@ $('btnGuardar').onclick = async () => {
 $('btnCancelar').onclick = () => mostrar('inicio');
 $('btnVolver').onclick = () => volverDeRegistrar(false);
 $('btnRecargar').onclick = cargarInicio;
+$('iniAnt').onclick = () => irMesInicio(-1);
+$('iniSig').onclick = () => irMesInicio(1);
 $('btnAjustes').onclick = () => {
   pintarQuien();
   $('url').value = ajustes().url;
@@ -1501,7 +1661,12 @@ $('btnAjustes').onclick = () => {
 document.querySelectorAll('nav button').forEach((b) => {
   b.onclick = () => {
     const f = Number(b.dataset.fase);
-    if (f === 0) { if (vistaActual === 'inicio') window.scrollTo({ top: 0, behavior: 'smooth' }); else { mostrar('inicio'); cargarInicio(); } return; }
+    if (f === 0) {
+      if (vistaActual === 'inicio' && !INI.mes) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      INI.mes = null; mostrar('inicio');
+      const g = localStorage.getItem('ultimoInicio'); if (g) { try { pintarInicio(JSON.parse(g)); } catch (e) {} }
+      cargarInicio(); return;
+    }
     if (f === 2) { abrirRegistrar(); return; }
     if (f === 3) { abrirLista(); return; }
     if (f === 4) { abrirCuentas(); return; }
