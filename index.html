@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F46E5">
+<title>Cuentas Casa</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #EEF1F6; font-family: Inter, system-ui, sans-serif; color: #0F172A; }
+  .num { font-variant-numeric: tabular-nums; }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
+  .card { background: #FFFFFF; border-radius: 20px; padding: 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.05); display: flex; flex-direction: column; gap: 12px; }
+  .hero { background: #4F46E5; color: #FFFFFF; border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 6px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  label { font-size: 13px; font-weight: 600; color: #334155; }
+  input { height: 46px; border: 1px solid #CBD5E1; border-radius: 12px; padding: 0 14px; font: 500 15px Inter, sans-serif; width: 100%; }
+  button { height: 50px; border: none; border-radius: 14px; background: #4F46E5; color: #FFFFFF; font: 700 15px Inter, sans-serif; cursor: pointer; }
+  button.sec { background: #FFFFFF; color: #334155; border: 1px solid #CBD5E1; height: 44px; font-weight: 600; }
+  .muted { font-size: 13px; color: #475569; line-height: 1.45; }
+  .err { background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid #F1F5F9; }
+  .row:first-child { border-top: none; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cuentas Casa</h1>
+
+  <!-- Configuración: solo la primera vez en cada celular -->
+  <section id="config" class="card hidden">
+    <div class="muted">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
+    <label for="url">URL del puente (termina en /exec)</label>
+    <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="clave">Clave</label>
+    <input id="clave" type="password" autocomplete="off">
+    <div id="errConfig" class="err hidden"></div>
+    <button id="btnGuardar">Conectar</button>
+  </section>
+
+  <!-- Prueba de conexión -->
+  <section id="vista" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
+    <div class="hero">
+      <div style="font-size: 13px; opacity: 0.85">Disponible del mes</div>
+      <div id="disp" class="num" style="font-size: 40px; font-weight: 800; letter-spacing: -0.03em">…</div>
+      <div id="hora" style="font-size: 12px; opacity: 0.85"></div>
+    </div>
+    <div class="card">
+      <div style="font-size: 15px; font-weight: 700">Prueba de conexión</div>
+      <div id="filas"></div>
+    </div>
+    <div id="errVista" class="err hidden"></div>
+    <button id="btnRecargar">Actualizar</button>
+    <button id="btnCambiar" class="sec">Cambiar URL o clave</button>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pesos = (n) => '$' + Number(n).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+function ajustes() {
+  return { url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' };
+}
+
+async function llamar(accion) {
+  const { url, clave } = ajustes();
+  const r = await fetch(url + '?accion=' + encodeURIComponent(accion) + '&clave=' + encodeURIComponent(clave));
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  return j.data;
+}
+
+function mostrar(id) {
+  ['config', 'vista'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+}
+
+async function cargar() {
+  $('errVista').classList.add('hidden');
+  $('disp').textContent = '…';
+  try {
+    const d = await llamar('ping');
+    const dash = d.dashboard;
+    $('disp').textContent = pesos(dash['Disponible']);
+    $('hora').textContent = 'Leído del Sheet: ' + new Date(d.hora).toLocaleString('es-MX');
+    const filas = ['Ingreso esperado', 'Ingreso recibido', 'Gasto variable', 'Presupuesto variable', 'Deuda total en tarjetas'];
+    $('filas').innerHTML = filas.map((k) =>
+      '<div class="row"><span>' + k + '</span><span class="num" style="font-weight:700">' + pesos(dash[k]) + '</span></div>'
+    ).join('');
+  } catch (e) {
+    $('errVista').textContent = 'No se pudo leer: ' + e.message;
+    $('errVista').classList.remove('hidden');
+  }
+}
+
+$('btnGuardar').onclick = async () => {
+  const url = $('url').value.trim(), clave = $('clave').value.trim();
+  $('errConfig').classList.add('hidden');
+  if (!url.endsWith('/exec') || !clave) {
+    $('errConfig').textContent = 'Revisa que la URL termine en /exec y que pusiste la clave.';
+    $('errConfig').classList.remove('hidden');
+    return;
+  }
+  localStorage.setItem('puenteUrl', url);
+  localStorage.setItem('puenteClave', clave);
+  try {
+    await llamar('ping');
+    mostrar('vista');
+    cargar();
+  } catch (e) {
+    $('errConfig').textContent = 'No conectó: ' + e.message;
+    $('errConfig').classList.remove('hidden');
+  }
+};
+
+$('btnRecargar').onclick = cargar;
+$('btnCambiar').onclick = () => {
+  const a = ajustes();
+  $('url').value = a.url;
+  $('clave').value = '';
+  mostrar('config');
+};
+
+// Al abrir
+if (ajustes().url && ajustes().clave) { mostrar('vista'); cargar(); } else { mostrar('config'); }
+
+// Permite instalarla como app
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
