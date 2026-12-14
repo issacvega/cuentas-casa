@@ -53,6 +53,19 @@
   .btn { height: 50px; border: none; border-radius: 14px; background: var(--ac); color: #FFF; font: 700 15px Inter, sans-serif; cursor: pointer; }
   .btn.sec { background: #FFF; color: #334155; border: 1px solid #CBD5E1; }
   .hidden { display: none !important; }
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #E2E8F0; border-radius: 14px; padding: 4px; }
+  .tabs button { height: 40px; border: none; border-radius: 11px; font: 700 14px Inter, sans-serif; background: transparent; color: var(--mu2); cursor: pointer; }
+  .tabs button.on { background: #FFF; color: var(--tx); box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
+  .opc { border: 1px solid #E2E8F0; background: #FFF; color: var(--tx); border-radius: 14px; cursor: pointer; font-family: Inter, sans-serif; }
+  .opc.on { border: 2px solid var(--ac); background: #EEF2FF; }
+  .gcat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .gcat .opc { min-height: 56px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; }
+  .gcta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .gcta .opc { min-height: 52px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; text-align: left; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips .opc { height: 36px; padding: 0 12px; border-radius: 12px; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .monto { width: 100%; border: none; outline: none; font: 800 44px Inter, sans-serif; letter-spacing: -0.03em; color: var(--tx); text-align: center; background: transparent; height: auto; padding: 0; }
+  .aviso { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
   .cargando { opacity: 0.55; transition: opacity .2s; }
   @keyframes gira { to { transform: rotate(360deg); } }
   .gira svg { animation: gira 0.9s linear infinite; }
@@ -68,6 +81,10 @@
     <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
     <label for="clave">Clave</label>
     <input id="clave" type="password" autocomplete="off">
+    <div id="quienBox" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+      <label>¿Quién eres? (para "Registrado por")</label>
+      <div class="chips" id="quienChips"></div>
+    </div>
     <div id="errConfig" class="err hidden"></div>
     <button class="btn" id="btnGuardar">Conectar</button>
     <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
@@ -91,6 +108,17 @@
     </div>
     <div id="errInicio" class="err hidden"></div>
     <div id="contenido"></div>
+  </section>
+
+  <!-- Registrar -->
+  <section id="registrar" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <button class="iconbtn" id="btnVolver" aria-label="Regresar al inicio" style="border:none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 style="font-size: 20px">Nuevo registro</h1>
+    </div>
+    <div id="formReg"></div>
   </section>
 </main>
 
@@ -128,10 +156,18 @@ async function llamar(accion) {
   return j.data;
 }
 
+async function enviar(accion, datos) {
+  const { url, clave } = ajustes();
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion: accion, clave: clave }, datos)) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  return j.data;
+}
+
 function mostrar(vista) {
-  $('config').classList.toggle('hidden', vista !== 'config');
-  $('inicio').classList.toggle('hidden', vista !== 'inicio');
+  ['config', 'inicio', 'registrar'].forEach((v) => $(v).classList.toggle('hidden', v !== vista));
   $('nav').classList.toggle('hidden', vista !== 'inicio');
+  window.scrollTo(0, 0);
 }
 
 // ---------- Pantalla de Inicio ----------
@@ -317,9 +353,272 @@ function dona(cats) {
     + '</div></div></div>';
 }
 
+// ---------- Registrar ----------
+let L = null;           // listas del puente
+let R = null;           // estado del formulario
+const quien = () => localStorage.getItem('quien') || '';
+const nombrePersona = (correo) => { const c = correo.split('@')[0]; return /issac/i.test(c) ? 'Issac' : /ana/i.test(c) ? 'Ana' : c; };
+const nomCta = (c) => c.replace(/^TDC /, '').replace(/^Por pagar - /, '').replace(/^Por cobrar [–-] /i, 'Por cobrar: ');
+const fmtFecha = (s) => { const f = fechaLocal(s); return f.getDate() + ' ' + MESES[f.getMonth()].slice(0, 3); };
+const isoHoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const isoMenos = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const COLCTA = { 'TDC': '#2563EB', 'Débito': '#475569', 'Efectivo': '#94A3B8', 'Ahorro': '#0D9488', 'Crédito': '#0F172A', 'Por pagar': '#334155', 'Por cobrar': '#15803D' };
+
+function pintarQuien() {
+  const personas = (L && L.personas) || JSON.parse(localStorage.getItem('personas') || '[]');
+  $('quienBox').classList.toggle('hidden', !personas.length);
+  $('quienChips').innerHTML = personas.map((p) => '<button class="opc' + (quien() === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(nombrePersona(p)) + '</button>').join('');
+  $('quienChips').querySelectorAll('button').forEach((b) => b.onclick = () => { localStorage.setItem('quien', b.dataset.p); pintarQuien(); toast('Listo: eres ' + nombrePersona(b.dataset.p)); });
+}
+
+async function abrirRegistrar() {
+  R = { tipo: 'Gasto', monto: '', desc: '', cat: null, cta: null, meses: 1, fecha: isoHoy(), origen: null, destino: null, preset: null, nota: '', verNota: false, montoAuto: false, guardando: false, error: '' };
+  const guardado = localStorage.getItem('ultimasListas');
+  if (guardado) { try { L = JSON.parse(guardado); } catch (e) {} }
+  mostrar('registrar');
+  if (L) { R.cta = L.tarjetaDelDia; pintarRegistrar(); } else { $('formReg').innerHTML = '<div class="card sub">Cargando cuentas y categorías…</div>'; }
+  try {
+    const nuevas = await llamar('listas');
+    L = nuevas;
+    localStorage.setItem('ultimasListas', JSON.stringify(L));
+    localStorage.setItem('personas', JSON.stringify(L.personas));
+    if (!R.cta) R.cta = L.tarjetaDelDia;
+    pintarRegistrar();
+  } catch (e) {
+    if (!L) $('formReg').innerHTML = '<div class="err">No se pudieron cargar las listas: ' + esc(e.message) + '</div>';
+  }
+}
+
+function valMonto() { const v = Number(String(R.monto).replace(/[$,\s]/g, '')); return isFinite(v) ? v : 0; }
+
+function pintarRegistrar() {
+  const t = R.tipo, monto = valMonto();
+  const ctas = L.cuentas;
+  const cta = (n) => ctas.find((c) => c.nombre === n);
+  let h = '';
+
+  // Tipo
+  h += '<div class="tabs">' + ['Gasto', 'Ingreso', 'Movimiento'].map((x) => '<button data-tipo="' + x + '" class="' + (t === x ? 'on' : '') + '">' + x + '</button>').join('') + '</div>';
+
+  // Quién (si no está configurado)
+  if (!quien() && L.personas.length) {
+    h += '<div class="card" style="gap:8px"><div style="font-size:14px;font-weight:700">¿Quién eres?</div><div class="small">Se pregunta una sola vez en este celular.</div><div class="chips">'
+      + L.personas.map((p) => '<button class="opc" data-quien="' + esc(p) + '">' + esc(nombrePersona(p)) + '</button>').join('') + '</div></div>';
+  }
+
+  // Monto y descripción
+  const recientes = (L.recientes[t] || []);
+  h += '<div class="card" style="align-items:center;gap:6px">'
+    + '<label for="inMonto" style="color:var(--mu2);font-weight:500">¿Cuánto?</label>'
+    + '<div style="display:flex;align-items:baseline;gap:2px;width:100%;justify-content:center"><span style="font-size:30px;font-weight:700;color:' + (t === 'Ingreso' ? '#15803D' : '#94A3B8') + '">' + (t === 'Ingreso' ? '+$' : '$') + '</span>'
+    + '<input id="inMonto" class="monto num" inputmode="decimal" placeholder="0.00" value="' + esc(R.monto) + '" style="max-width:240px"></div>'
+    + '<label for="inDesc" class="hidden">Descripción</label>'
+    + '<input id="inDesc" placeholder="' + (t === 'Movimiento' ? '¿Qué movimiento es?' : t === 'Ingreso' ? '¿De qué es?' : '¿En qué fue?') + '" value="' + esc(R.desc) + '" style="background:#F8FAFC;border-color:#E2E8F0">'
+    + (recientes.length ? '<div class="chips" style="justify-content:center;padding-top:4px">' + recientes.slice(0, 6).map((r, i) => '<button class="opc" data-rec="' + i + '" style="height:30px;border-radius:15px;font-size:12px;font-weight:500">' + esc(r.desc) + '</button>').join('') + '</div>' : '')
+    + '</div>';
+
+  if (t !== 'Movimiento') {
+    // Categoría
+    const cats = L.categorias.filter((c) => c.tipo === t);
+    h += '<div class="card"><h2 style="font-size:15px">Categoría</h2><div class="gcat">'
+      + cats.map((c) => '<button class="opc' + (R.cat === c.nombre ? ' on' : '') + '" data-cat="' + esc(c.nombre) + '"><i class="sq" style="width:10px;height:10px;border-radius:5px;background:' + color(c.nombre) + '"></i>' + esc(corto(c.nombre)) + '</button>').join('')
+      + '</div><div id="avisoBox">' + avisoCategoria(cats.find((c) => c.nombre === R.cat), monto) + '</div></div>';
+
+    // Cuenta
+    const lista = ctas.filter((c) => t === 'Gasto' ? ['TDC', 'Débito', 'Efectivo'].includes(c.tipo) : ['Débito', 'Efectivo', 'Ahorro'].includes(c.tipo));
+    const del = cta(L.tarjetaDelDia);
+    h += '<div class="card"><div class="row"><h2 style="font-size:15px">' + (t === 'Gasto' ? '¿Con qué pagaste?' : '¿Dónde cayó el dinero?') + '</h2>'
+      + (t === 'Gasto' && del ? '<span class="small">Hoy toca: ' + esc(nomCta(del.nombre)) + '</span>' : '') + '</div><div class="gcta">'
+      + lista.map((c) => {
+        const sub = c.nombre === L.tarjetaDelDia && t === 'Gasto' ? '<span style="font-size:11.5px;color:#15803D;font-weight:700">Tarjeta del día · pagas hasta el ' + fmtFecha(c.pagasHasta) + '</span>'
+          : '<span class="small" style="font-size:11.5px">' + (c.tipo === 'TDC' ? 'Crédito' : pesos(c.saldo)) + '</span>';
+        return '<button class="opc' + (R.cta === c.nombre ? ' on' : '') + '" data-cta="' + esc(c.nombre) + '"><span style="width:6px;align-self:stretch;border-radius:3px;background:' + (COLCTA[c.tipo] || '#94A3B8') + '"></span><span style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:13px;font-weight:600">' + esc(nomCta(c.nombre)) + '</span>' + sub + '</span></button>';
+      }).join('') + '</div></div>';
+  } else {
+    // Movimiento
+    h += '<div class="card" style="gap:10px"><h2 style="font-size:15px">¿Qué movimiento es?</h2><div class="chips">'
+      + PRESETS.map((p) => '<button class="opc' + (R.preset === p.id ? ' on' : '') + '" data-preset="' + p.id + '">' + p.label + '</button>').join('') + '</div></div>';
+    const chip = (c, campo) => '<button class="opc' + (R[campo] === c.nombre ? ' on' : '') + '" data-' + campo + '="' + esc(c.nombre) + '"><i class="sq" style="border-radius:4px;background:' + (COLCTA[c.tipo] || '#94A3B8') + '"></i>' + esc(nomCta(c.nombre)) + '</button>';
+    h += '<div class="card" style="gap:10px"><h2 style="font-size:15px">Sale de</h2><div class="chips">' + ctas.map((c) => chip(c, 'origen')).join('') + '</div>'
+      + '<div style="display:flex;justify-content:center;color:#94A3B8"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg></div>'
+      + '<h2 style="font-size:15px">Entra a</h2><div class="chips">' + ctas.map((c) => chip(c, 'destino')).join('') + '</div>'
+      + '<div id="avisoBox">' + avisoMovimiento(cta(R.origen), cta(R.destino), monto) + '</div></div>';
+  }
+
+  // Fecha, MSI y nota
+  const esTdc = t === 'Gasto' && (cta(R.cta) || {}).tipo === 'TDC';
+  const fechaOtra = R.fecha !== isoHoy() && R.fecha !== isoMenos(1);
+  h += '<div class="card" style="gap:14px"><div style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:15px">Fecha</h2><div class="chips">'
+    + '<button class="opc' + (R.fecha === isoHoy() ? ' on' : '') + '" data-fecha="' + isoHoy() + '">Hoy, ' + fmtFecha(isoHoy()) + '</button>'
+    + '<button class="opc' + (R.fecha === isoMenos(1) ? ' on' : '') + '" data-fecha="' + isoMenos(1) + '">Ayer</button>'
+    + '<label class="opc' + (fechaOtra ? ' on' : '') + '" style="height:36px;padding:0 12px;border-radius:12px;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;position:relative">' + (fechaOtra ? fmtFecha(R.fecha) : 'Otra')
+    + '<input type="date" id="inFecha" value="' + R.fecha + '" style="position:absolute;inset:0;opacity:0;height:auto;border:none" aria-label="Elegir otra fecha"></label></div></div>';
+  if (esTdc) {
+    h += '<div style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:15px">¿A meses sin intereses?</h2><div class="chips">'
+      + [1, 3, 6, 9, 12, 18].map((m) => '<button class="opc' + (R.meses === m ? ' on' : '') + '" data-meses="' + m + '">' + (m === 1 ? 'No' : m + ' MSI') + '</button>').join('') + '</div>'
+      + '<div class="small num" id="msiTxt">' + textoMsi(monto) + '</div></div>';
+  }
+  h += R.verNota ? '<div style="display:flex;flex-direction:column;gap:6px"><label for="inNota">Nota (opcional)</label><input id="inNota" value="' + esc(R.nota) + '"></div>'
+    : '<button class="opc" id="btnNota" style="height:36px;align-self:flex-start;padding:0 12px;border-radius:12px;font-size:12.5px;font-weight:600;color:var(--mu)">+ Agregar nota</button>';
+  h += '</div>';
+
+  if (R.error) h += '<div class="err">' + esc(R.error) + '</div>';
+  h += '<button class="btn" id="btnGuardarReg" style="height:56px;font-size:16px;box-shadow:0 6px 16px rgba(79,70,229,.35)"' + (R.guardando ? ' disabled' : '') + '>'
+    + (R.guardando ? 'Guardando…' : 'Guardar ' + t.toLowerCase()) + '</button>';
+
+  const f = $('formReg');
+  f.innerHTML = h;
+  f.style.cssText = 'display:flex;flex-direction:column;gap:14px';
+  conectarRegistrar();
+}
+
+function textoMsi(monto) {
+  return R.meses > 1 && monto ? R.meses + ' pagos de ' + pesos(monto / R.meses) + ' · al presupuesto de cada mes le toca solo su mensualidad' : '';
+}
+
+function actualizarAvisos() {
+  const monto = valMonto(), box = $('avisoBox');
+  const cta = (n) => L.cuentas.find((c) => c.nombre === n);
+  if (box) box.innerHTML = R.tipo === 'Movimiento' ? avisoMovimiento(cta(R.origen), cta(R.destino), monto)
+    : avisoCategoria(L.categorias.find((c) => c.nombre === R.cat && c.tipo === R.tipo), monto);
+  const mt = $('msiTxt'); if (mt) mt.textContent = textoMsi(monto);
+}
+
+const PRESETS = [
+  { id: 'tarjeta', label: 'Pagar tarjeta' },
+  { id: 'cobro', label: 'Me pagaron' },
+  { id: 'ahorro', label: 'Ahorro' },
+  { id: 'credito', label: 'Pago de crédito' },
+  { id: 'traspaso', label: 'Entre cuentas' }
+];
+
+function aplicarPreset(id) {
+  const c = L.cuentas, porFecha = (a) => a.filter((x) => x.fechaPago && x.pago > 0.5).sort((x, y) => (x.fechaPago < y.fechaPago ? -1 : 1));
+  const deb = (c.find((x) => x.nombre === 'Débito Issac') || c.find((x) => x.tipo === 'Débito') || {}).nombre;
+  R.preset = id;
+  if (id === 'tarjeta') { R.origen = deb; R.destino = (porFecha(c.filter((x) => x.tipo === 'TDC'))[0] || {}).nombre || null; }
+  if (id === 'cobro') { R.origen = (c.filter((x) => x.tipo === 'Por cobrar' && x.saldo > 0).sort((x, y) => y.saldo - x.saldo)[0] || {}).nombre || null; R.destino = deb; }
+  if (id === 'ahorro') { R.origen = deb; R.destino = (c.find((x) => x.tipo === 'Ahorro' && /ppr/i.test(x.nombre)) || c.find((x) => x.tipo === 'Ahorro') || {}).nombre || null; }
+  if (id === 'credito') { R.origen = deb; R.destino = (porFecha(c.filter((x) => x.tipo === 'Crédito' || x.tipo === 'Por pagar'))[0] || {}).nombre || null; }
+  if (id === 'traspaso') { R.origen = (c.find((x) => x.nombre === 'Débito Ana') || {}).nombre || null; R.destino = deb; }
+  autollenarMov();
+}
+
+function autollenarMov() {
+  const d = L.cuentas.find((x) => x.nombre === R.destino);
+  if ((!R.monto || R.montoAuto) && d && d.pago > 0.5 && ['TDC', 'Crédito', 'Por pagar'].includes(d.tipo)) {
+    R.monto = d.pago.toFixed(2); R.montoAuto = true;
+  }
+  if (!R.desc || R.descAuto) {
+    const p = PRESETS.find((x) => x.id === R.preset);
+    if (p && d) { R.desc = (R.preset === 'tarjeta' ? 'Pago ' : R.preset === 'credito' ? 'Pago ' : '') + (R.preset === 'tarjeta' || R.preset === 'credito' ? nomCta(d.nombre) : p.label); R.descAuto = true; }
+  }
+}
+
+function avisoCategoria(c, monto) {
+  const caja = (tono, titulo, det) => {
+    const t = { r: ['#FEF2F2', '#FECACA', '#B91C1C'], o: ['#FFF7ED', '#FED7AA', '#C2410C'], g: ['#F0FDF4', '#BBF7D0', '#15803D'], n: ['#F8FAFC', '#E2E8F0', '#334155'] }[tono];
+    return '<div class="aviso" style="background:' + t[0] + ';border:1px solid ' + t[1] + '"><div style="font-size:13.5px;font-weight:700;color:' + t[2] + '">' + titulo + '</div><div class="num" style="font-size:12.5px;color:#334155">' + det + '</div></div>';
+  };
+  if (!c) return caja('n', 'Elige una categoría', 'Aquí verás cómo vas con esa categoría este mes.');
+  const n = esc(corto(c.nombre));
+  if (c.tipo === 'Ingreso') {
+    if (c.plan > 0) {
+      const falta = c.plan - c.real;
+      return falta > 0.5 ? caja('g', 'Esperado este mes: ' + pesos(c.plan), 'Llevan ' + pesos(c.real) + (monto ? '; con este quedarían ' + pesos(Math.max(0, falta - monto)) + ' por llegar.' : '.'))
+        : caja('n', 'Ya llegó todo lo esperado', 'Esperado ' + pesos(c.plan) + ', llegó ' + pesos(c.real) + '. Este sería extra.');
+    }
+    return caja('g', 'Ingreso extra', 'No estaba en el plan del mes' + (c.real ? '; llevan ' + pesos(c.real) + '.' : '.') + ' Suma a su disponible.');
+  }
+  const m = monto * (R.meses > 1 ? 1 / R.meses : 1);
+  const q = c.plan - c.real;
+  if (c.plan <= 0 && c.real <= 0) return caja('o', n + ' no tiene presupuesto este mes', 'Lo que registres aquí sale directo del disponible.');
+  if (q < 0) return caja('r', 'Ya te pasaste en ' + n, 'Vas ' + pesos(-q) + ' arriba' + (m ? '; con este quedarías ' + pesos(m - q) + ' arriba.' : '.'));
+  if (m > q) return caja('o', 'Te pasarías por ' + pesos(m - q), 'En ' + n + ' te quedan ' + pesos(q) + ' este mes.');
+  return caja('g', 'Vas bien en ' + n, 'Te quedan ' + pesos(q) + (m ? '; después de este, ' + pesos(q - m) + '.' : ' este mes.'));
+}
+
+function avisoMovimiento(o, d, monto) {
+  const caja = (tono, titulo, det) => {
+    const t = { r: ['#FEF2F2', '#FECACA', '#B91C1C'], o: ['#FFF7ED', '#FED7AA', '#C2410C'], g: ['#F0FDF4', '#BBF7D0', '#15803D'], n: ['#F8FAFC', '#E2E8F0', '#334155'] }[tono];
+    return '<div class="aviso" style="background:' + t[0] + ';border:1px solid ' + t[1] + '"><div style="font-size:13.5px;font-weight:700;color:' + t[2] + '">' + titulo + '</div><div class="num" style="font-size:12.5px;color:#334155">' + det + '</div></div>';
+  };
+  if (!o || !d) return caja('n', 'Elige de dónde sale y a dónde entra', 'Un movimiento no cuenta como gasto ni como ingreso: solo mueve dinero.');
+  if (o.nombre === d.nombre) return caja('o', 'Elige cuentas distintas', 'El dinero tiene que salir de una y entrar a otra.');
+  if (o.tipo === 'Por cobrar') return caja('g', 'Te pagaron', 'En ' + esc(nomCta(o.nombre)) + ' les deben ' + pesos(o.saldo) + (monto ? '. Después de este quedarían ' + pesos(o.saldo - monto) + '.' : '.'));
+  if (d.tipo === 'TDC') return caja('g', 'Pago de ' + esc(nomCta(d.nombre)), (d.pago > 0.5 ? 'Pago para no generar intereses: ' + pesos(d.pago) + (d.fechaPago ? ' · vence el ' + fmtFecha(d.fechaPago) + '.' : '.') : 'No tiene pago pendiente.') + ' Deuda total: ' + pesos(d.saldo) + '.');
+  if (d.tipo === 'Crédito' || d.tipo === 'Por pagar') return caja('g', 'Abono a ' + esc(nomCta(d.nombre)), 'Pago de ' + pesos(d.pago || 0) + (d.fechaPago ? ' · toca el ' + fmtFecha(d.fechaPago) : '') + '. Debes ' + pesos(d.saldo) + '.');
+  if (d.tipo === 'Por cobrar') return caja('n', 'Pagaste algo por alguien', 'Queda en ' + esc(nomCta(d.nombre)) + ' hasta que te lo paguen.');
+  if (d.tipo === 'Ahorro') return caja('g', 'Ahorro', 'Va a ' + esc(nomCta(d.nombre)) + ' (lleva ' + pesos(d.saldo) + ').');
+  if (o.tipo === 'Débito' && monto > o.saldo) return caja('o', 'Ojo: no alcanza', esc(nomCta(o.nombre)) + ' tiene ' + pesos(o.saldo) + '.');
+  return caja('n', 'Traspaso entre cuentas', 'No cuenta como gasto ni como ingreso; solo mueve dinero.');
+}
+
+function conectarRegistrar() {
+  const f = $('formReg');
+  const on = (sel, fn) => f.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
+  on('[data-tipo]', (b) => { R.tipo = b.dataset.tipo; R.cat = null; R.error = ''; R.meses = 1; R.montoAuto = false; R.descAuto = false;
+    R.cta = R.tipo === 'Gasto' ? L.tarjetaDelDia : R.tipo === 'Ingreso' ? 'Débito Issac' : null;
+    if (R.tipo === 'Movimiento' && !R.origen) aplicarPreset('tarjeta');
+    pintarRegistrar(); });
+  on('[data-quien]', (b) => { localStorage.setItem('quien', b.dataset.quien); toast('Listo: eres ' + nombrePersona(b.dataset.quien)); pintarRegistrar(); });
+  on('[data-rec]', (b) => {
+    const r = L.recientes[R.tipo][Number(b.dataset.rec)];
+    R.desc = r.desc; R.descAuto = false;
+    if (R.tipo === 'Movimiento') { R.origen = r['Cuenta origen']; R.destino = r['Cuenta destino']; R.preset = null; autollenarMov(); }
+    else { R.cat = r['Categoría'] || R.cat; if (r['Cuenta']) R.cta = r['Cuenta']; }
+    pintarRegistrar();
+    if (!R.monto) setTimeout(() => $('inMonto').focus(), 50);
+  });
+  on('[data-cat]', (b) => { R.cat = b.dataset.cat; pintarRegistrar(); });
+  on('[data-cta]', (b) => { R.cta = b.dataset.cta; if ((L.cuentas.find((c) => c.nombre === R.cta) || {}).tipo !== 'TDC') R.meses = 1; pintarRegistrar(); });
+  on('[data-preset]', (b) => { aplicarPreset(b.dataset.preset); pintarRegistrar(); });
+  on('[data-origen]', (b) => { R.origen = b.dataset.origen; R.preset = null; pintarRegistrar(); });
+  on('[data-destino]', (b) => { R.destino = b.dataset.destino; R.preset = null; autollenarMov(); pintarRegistrar(); });
+  on('[data-fecha]', (b) => { R.fecha = b.dataset.fecha; pintarRegistrar(); });
+  on('[data-meses]', (b) => { R.meses = Number(b.dataset.meses); pintarRegistrar(); });
+  const fe = $('inFecha'); if (fe) fe.addEventListener('change', () => { if (fe.value) { R.fecha = fe.value; pintarRegistrar(); } });
+  const bn = $('btnNota'); if (bn) bn.onclick = () => { R.verNota = true; pintarRegistrar(); setTimeout(() => $('inNota').focus(), 50); };
+  const inN = $('inNota'); if (inN) inN.addEventListener('input', () => { R.nota = inN.value; });
+  const inD = $('inDesc'); inD.addEventListener('input', () => { R.desc = inD.value; R.descAuto = false; });
+  const inM = $('inMonto');
+  inM.addEventListener('input', () => { R.monto = inM.value; R.montoAuto = false; actualizarAvisos(); });
+  $('btnGuardarReg').onclick = guardarRegistro;
+}
+
+async function guardarRegistro() {
+  const monto = valMonto();
+  R.error = '';
+  if (!monto) R.error = 'Escribe el monto.';
+  else if (!R.desc.trim()) R.error = 'Escribe la descripción.';
+  else if (R.tipo !== 'Movimiento' && !R.cat) R.error = 'Elige la categoría.';
+  else if (R.tipo !== 'Movimiento' && !R.cta) R.error = 'Elige la cuenta.';
+  else if (R.tipo === 'Movimiento' && (!R.origen || !R.destino)) R.error = 'Elige de dónde sale y a dónde entra.';
+  else if (R.tipo === 'Movimiento' && R.origen === R.destino) R.error = 'El origen y el destino son la misma cuenta.';
+  else if (!quien()) R.error = 'Elige quién eres (arriba).';
+  if (R.error) { pintarRegistrar(); return; }
+  if (!R.idPeticion) R.idPeticion = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  R.guardando = true; pintarRegistrar();
+  const registro = { tipo: R.tipo, fecha: R.fecha, descripcion: R.desc.trim(), importe: monto, nota: R.nota, quien: quien(), idPeticion: R.idPeticion };
+  if (R.tipo === 'Movimiento') { registro.origen = R.origen; registro.destino = R.destino; }
+  else { registro.categoria = R.cat; registro.cuenta = R.cta; if (R.tipo === 'Gasto') registro.meses = R.meses; }
+  try {
+    await enviar('guardar', { registro: registro });
+    toast(R.tipo + ' guardado ✓');
+    localStorage.removeItem('ultimasListas');
+    mostrar('inicio');
+    cargarInicio();
+  } catch (e) {
+    R.guardando = false;
+    R.error = 'NO se guardó: ' + e.message + '. Revisa tu internet e intenta de nuevo.';
+    pintarRegistrar();
+  }
+}
+
 // ---------- Eventos ----------
 $('btnGuardar').onclick = async () => {
-  const url = $('url').value.trim(), clave = $('clave').value.trim();
+  const url = $('url').value.trim();
+  const clave = $('clave').value.trim() || (url === ajustes().url ? ajustes().clave : '');
   $('errConfig').classList.add('hidden');
   if (!url.endsWith('/exec') || !clave) {
     $('errConfig').textContent = 'Revisa que la URL termine en /exec y que pusiste la clave.';
@@ -341,8 +640,10 @@ $('btnGuardar').onclick = async () => {
   }
 };
 $('btnCancelar').onclick = () => mostrar('inicio');
+$('btnVolver').onclick = () => mostrar('inicio');
 $('btnRecargar').onclick = cargarInicio;
 $('btnAjustes').onclick = () => {
+  pintarQuien();
   $('url').value = ajustes().url;
   $('clave').value = '';
   $('btnCancelar').classList.remove('hidden');
@@ -352,6 +653,7 @@ document.querySelectorAll('nav button').forEach((b) => {
   b.onclick = () => {
     const f = Number(b.dataset.fase);
     if (f === 0) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (f === 2) { abrirRegistrar(); return; }
     toast('Esta pantalla llega en la Fase ' + f);
   };
 });
