@@ -129,7 +129,7 @@
   <section id="inicio" class="hidden" style="display: flex; flex-direction: column; gap: 14px">
     <div class="row" style="align-items: center; padding: 2px 4px">
       <div style="display: flex; flex-direction: column; gap: 2px">
-        <h1>Hola, Issac y Ana</h1>
+        <h1 id="saludoTxt">Hola</h1>
         <div class="sub" id="fechaTxt"></div>
       </div>
       <div style="display: flex; gap: 8px">
@@ -195,8 +195,12 @@ const COLORES = { 'Renta': '#4F46E5', 'Despensa': '#16A34A', 'Salud/médicos': '
 const CORTO = { 'Salud/médicos': 'Salud', 'Transporte/Carros': 'Transporte', 'Intereses y comisiones': 'Comisiones', 'Electrónicos/Electrodomésticos': 'Electrónicos', 'Apps de Comida': 'Apps de comida' };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const corto = (c) => CORTO[c] || c;
-const color = (c) => COLORES[c] || '#94A3B8';
+// Nombre corto: lo que va antes de "/" (Salud/médicos → Salud)
+const corto = (c) => CORTO[c] || String(c).split('/')[0].trim();
+// Colores: los de categorías comunes y, para cualquier otra, uno fijo según su nombre
+const PALETA = ['#4F46E5', '#16A34A', '#DC2626', '#0EA5E9', '#EA580C', '#A855F7', '#D97706', '#0F766E', '#DB2777', '#65A30D', '#2563EB', '#BE123C', '#0891B2', '#7C3AED', '#CA8A04', '#059669'];
+const colorAuto = (c) => { let h = 0; for (const ch of String(c)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETA[h % PALETA.length]; };
+const color = (c) => COLORES[c] || colorAuto(c);
 const pesos = (n) => (n < 0 ? '−' : '') + '$' + Math.round(Math.abs(n)).toLocaleString('es-MX');
 const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, a / b * 100)) : 0);
 const fechaLocal = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -253,6 +257,7 @@ async function cargarInicio() {
 function pintarInicio(d) {
   const hoy = fechaLocal(d.hoy), mes = fechaLocal(d.mes);
   const nombreMes = MESES[mes.getMonth()];
+  $('saludoTxt').textContent = 'Hola' + (d.saludo ? ', ' + d.saludo : '');
   $('fechaTxt').textContent = d.esMesActual
     ? DIAS[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MESES[hoy.getMonth()] + ' · día ' + d.diaMes + ' de ' + d.diasMes
     : 'Viendo ' + nombreMes + ' ' + mes.getFullYear() + (d.mesCerrado ? ' · mes cerrado' : '');
@@ -352,8 +357,7 @@ function pintarInicio(d) {
   // Saldos rápidos
   const c = d.cuentas;
   h += '<div class="grid2">'
-    + '<div class="mini"><span class="small">Débito Issac</span><b class="num">' + pesos(c.debitoIssac) + '</b></div>'
-    + '<div class="mini"><span class="small">Débito Ana</span><b class="num">' + pesos(c.debitoAna) + '</b></div>'
+    + (c.inicio || []).map((x) => '<div class="mini"><span class="small">' + esc(nomCta(x.nombre)) + '</span><b class="num">' + pesos(x.saldo) + '</b></div>').join('')
     + '<div class="mini"><span class="small">Les deben</span><b class="num" style="color:#15803D">' + pesos(c.porCobrar) + '</b></div>'
     + '<div class="mini"><span class="small">Deuda en tarjetas</span><b class="num" style="color:#B91C1C">' + pesos(c.deudaTarjetas) + '</b></div>'
     + '</div>';
@@ -419,7 +423,9 @@ function dona(cats) {
 let L = null;           // listas del puente
 let R = null;           // estado del formulario
 const quien = () => localStorage.getItem('quien') || '';
-const nombrePersona = (correo) => { const c = correo.split('@')[0]; return /issac/i.test(c) ? 'Issac' : /ana/i.test(c) ? 'Ana' : c; };
+const personasGuardadas = () => (L && L.personas) || JSON.parse(localStorage.getItem('personas') || '[]');
+const nombrePersona = (correo) => { const p = personasGuardadas().find((x) => x.correo === String(correo).toLowerCase()); return p ? p.nombre : String(correo).split('@')[0]; };
+const frecuente = (clave) => { const f = (L && L.frecuentes) || {}; return ((f[quien()] || {})[clave]) || ((f['*'] || {})[clave]) || null; };
 const nomCta = (c) => c.replace(/^TDC /, '').replace(/^Por pagar - /, '').replace(/^Por cobrar [–-] /i, 'Por cobrar: ');
 const fmtFecha = (s) => { const f = fechaLocal(s); return f.getDate() + ' ' + MESES[f.getMonth()].slice(0, 3); };
 const isoHoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -427,9 +433,9 @@ const isoMenos = (n) => { const d = new Date(); d.setDate(d.getDate() - n); retu
 const COLCTA = { 'TDC': '#2563EB', 'Débito': '#475569', 'Efectivo': '#94A3B8', 'Ahorro': '#0D9488', 'Crédito': '#0F172A', 'Por pagar': '#334155', 'Por cobrar': '#15803D' };
 
 function pintarQuien() {
-  const personas = (L && L.personas) || JSON.parse(localStorage.getItem('personas') || '[]');
+  const personas = personasGuardadas().filter((p) => p && p.correo);
   $('quienBox').classList.toggle('hidden', !personas.length);
-  $('quienChips').innerHTML = personas.map((p) => '<button class="opc' + (quien() === p ? ' on' : '') + '" data-p="' + esc(p) + '">' + esc(nombrePersona(p)) + '</button>').join('');
+  $('quienChips').innerHTML = personas.map((p) => '<button class="opc' + (quien() === p.correo ? ' on' : '') + '" data-p="' + esc(p.correo) + '">' + esc(p.nombre) + '</button>').join('');
   $('quienChips').querySelectorAll('button').forEach((b) => b.onclick = () => { localStorage.setItem('quien', b.dataset.p); pintarQuien(); toast('Listo: eres ' + nombrePersona(b.dataset.p)); });
 }
 
@@ -478,7 +484,7 @@ function pintarRegistrar() {
   // Quién (si no está configurado)
   if (!quien() && L.personas.length) {
     h += '<div class="card" style="gap:8px"><div style="font-size:14px;font-weight:700">¿Quién eres?</div><div class="small">Se pregunta una sola vez en este celular.</div><div class="chips">'
-      + L.personas.map((p) => '<button class="opc" data-quien="' + esc(p) + '">' + esc(nombrePersona(p)) + '</button>').join('') + '</div></div>';
+      + L.personas.map((p) => '<button class="opc" data-quien="' + esc(p.correo) + '">' + esc(p.nombre) + '</button>').join('') + '</div></div>';
   }
 
   // Monto y descripción
@@ -574,13 +580,15 @@ const PRESETS = [
 
 function aplicarPreset(id) {
   const c = L.cuentas, porFecha = (a) => a.filter((x) => x.fechaPago && x.pago > 0.5).sort((x, y) => (x.fechaPago < y.fechaPago ? -1 : 1));
-  const deb = (c.find((x) => x.nombre === 'Débito Issac') || c.find((x) => x.tipo === 'Débito') || {}).nombre;
+  const existe = (n) => n && c.some((x) => x.nombre === n) ? n : null;
+  const debitos = c.filter((x) => x.tipo === 'Débito').sort((x, y) => y.saldo - x.saldo);
+  const deb = existe(frecuente('pago')) || (debitos[0] || {}).nombre;
   R.preset = id;
   if (id === 'tarjeta') { R.origen = deb; R.destino = (porFecha(c.filter((x) => x.tipo === 'TDC'))[0] || {}).nombre || null; }
-  if (id === 'cobro') { R.origen = (c.filter((x) => x.tipo === 'Por cobrar' && x.saldo > 0).sort((x, y) => y.saldo - x.saldo)[0] || {}).nombre || null; R.destino = deb; }
-  if (id === 'ahorro') { R.origen = deb; R.destino = (c.find((x) => x.tipo === 'Ahorro' && /ppr/i.test(x.nombre)) || c.find((x) => x.tipo === 'Ahorro') || {}).nombre || null; }
+  if (id === 'cobro') { R.origen = (c.filter((x) => x.tipo === 'Por cobrar' && x.saldo > 0).sort((x, y) => y.saldo - x.saldo)[0] || {}).nombre || null; R.destino = existe(frecuente('cobro')) || deb; }
+  if (id === 'ahorro') { R.origen = existe(frecuente('origenAhorro')) || deb; R.destino = existe(frecuente('ahorro')) || (c.filter((x) => x.tipo === 'Ahorro').sort((x, y) => y.ahorroMensual - x.ahorroMensual || y.saldo - x.saldo)[0] || {}).nombre || null; }
   if (id === 'credito') { R.origen = deb; R.destino = (porFecha(c.filter((x) => x.tipo === 'Crédito' || x.tipo === 'Por pagar'))[0] || {}).nombre || null; }
-  if (id === 'traspaso') { R.origen = (c.find((x) => x.nombre === 'Débito Ana') || {}).nombre || null; R.destino = deb; }
+  if (id === 'traspaso') { R.origen = (debitos.find((x) => x.nombre !== deb) || {}).nombre || null; R.destino = deb; }
   autollenarMov();
 }
 
@@ -638,7 +646,7 @@ function conectarRegistrar() {
   const f = $('formReg');
   const on = (sel, fn) => f.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
   on('[data-tipo]', (b) => { R.tipo = b.dataset.tipo; R.cat = null; R.error = ''; R.meses = 1; R.montoAuto = false; R.descAuto = false;
-    R.cta = R.tipo === 'Gasto' ? L.tarjetaDelDia : R.tipo === 'Ingreso' ? 'Débito Issac' : null;
+    R.cta = R.tipo === 'Gasto' ? L.tarjetaDelDia : R.tipo === 'Ingreso' ? frecuente('ingreso') : null;
     if (R.tipo === 'Movimiento' && !R.origen) aplicarPreset('tarjeta');
     pintarRegistrar(); });
   on('[data-quien]', (b) => { localStorage.setItem('quien', b.dataset.quien); toast('Listo: eres ' + nombrePersona(b.dataset.quien)); pintarRegistrar(); });
@@ -650,7 +658,12 @@ function conectarRegistrar() {
     pintarRegistrar();
     if (!R.monto) setTimeout(() => $('inMonto').focus(), 50);
   });
-  on('[data-cat]', (b) => { R.cat = b.dataset.cat; pintarRegistrar(); });
+  on('[data-cat]', (b) => {
+    R.cat = b.dataset.cat;
+    const suele = R.tipo === 'Ingreso' && !R.editId && ((L.frecuentes || {})['cat:' + R.cat] || {}).cuenta;
+    if (suele && L.cuentas.some((x) => x.nombre === suele)) R.cta = suele;
+    pintarRegistrar();
+  });
   on('[data-cta]', (b) => { R.cta = b.dataset.cta; if ((L.cuentas.find((c) => c.nombre === R.cta) || {}).tipo !== 'TDC') R.meses = 1; pintarRegistrar(); });
   on('[data-preset]', (b) => { aplicarPreset(b.dataset.preset); pintarRegistrar(); });
   on('[data-origen]', (b) => { R.origen = b.dataset.origen; R.preset = null; pintarRegistrar(); });
@@ -774,7 +787,7 @@ function htmlGastos(d) {
   [...d.gastos, ...d.msiPrev].forEach((x) => { const k = corto(x.cat); conteo[k] = (conteo[k] || 0) + x.cuota; });
   const cats = ['Todas', ...Object.keys(conteo).sort((a, b) => conteo[b] - conteo[a])];
   h += '<div class="chips">' + cats.map((c) => {
-    const full = Object.keys(COLORES).find((k) => corto(k) === c) || c;
+    const full = (LST.d ? [...LST.d.gastos, ...LST.d.msiPrev].map((x) => x.cat).find((k) => corto(k) === c) : null) || c;
     return '<button class="opc' + (LST.cat === c ? ' on' : '') + '" data-lcat="' + esc(c) + '">' + (c === 'Todas' ? '' : '<i class="sq" style="border-radius:4px;background:' + color(full) + '"></i>') + esc(c) + '</button>';
   }).join('') + '</div>';
 
@@ -874,8 +887,7 @@ function htmlMovs(d) {
   return h;
 }
 
-const COL_ING = { 'Sueldo Issac': '#2563EB', 'Sueldo Ana': '#7C3AED', 'Vales de Despensa': '#16A34A', 'Aguinaldo': '#EA580C', 'Pacientes': '#0D9488', 'Fondo de ahorro': '#0EA5E9', 'Bonos': '#F59E0B', 'Intereses': '#64748B', 'Otros ingresos': '#64748B' };
-const colorIng = (c) => COL_ING[c] || '#64748B';
+const colorIng = (c) => colorAuto('ingreso:' + c);
 
 function conectarLista() {
   const c = $('listaCont');
@@ -1330,7 +1342,7 @@ function htmlMetas(d) {
       + '<div class="grid2" style="gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><label for="mMonto">¿Cuánto?</label><input id="mMonto" data-mv="monto" inputmode="decimal" placeholder="$0" value="' + esc(v.monto || '') + '"></div>'
       + '<div style="display:flex;flex-direction:column;gap:4px"><label for="mFecha">¿Para cuándo?</label><input id="mFecha" data-mv="fecha" type="date" value="' + esc(v.fecha || '') + '"></div></div>'
       + '<label for="mCat">¿De qué categoría sale el dinero?</label><select id="mCat" data-mv="categoria" style="height:46px;border:1px solid #CBD5E1;border-radius:12px;padding:0 10px;font:500 15px Inter,sans-serif">'
-      + cats.map((c) => '<option' + ((v.categoria || 'Viajes') === c.nombre ? ' selected' : '') + ' value="' + esc(c.nombre) + '">' + esc(corto(c.nombre)) + '</option>').join('') + '</select>'
+      + cats.map((c) => '<option' + (v.categoria === c.nombre ? ' selected' : '') + ' value="' + esc(c.nombre) + '">' + esc(corto(c.nombre)) + '</option>').join('') + '</select>'
       + '<div class="small" style="line-height:1.4">Lo que le asignes cada mes a esa categoría cuenta para la meta. Cuando pase la fecha, la meta se cierra sola y deja de salir en sugerencias.</div>'
       + '<button class="btn" id="btnCrearMeta" style="height:44px"' + (PR.guardando ? ' disabled' : '') + '>Crear meta</button></div>';
   }
@@ -1410,7 +1422,7 @@ function conectarPres() {
   const ts = $('togSobrante'); if (ts) ts.onclick = () => { PR.usaSobrante = !PR.usaSobrante; pintarPres(); };
   const vi = $('verIng'); if (vi) vi.onclick = () => { PR.verTodosIng = !PR.verTodosIng; pintarPres(); };
   const dc = $('btnDescartar'); if (dc) dc.onclick = () => { PR.cambios = {}; PR.err = ''; pintarPres(); };
-  const nm = $('btnNuevaMeta'); if (nm) nm.onclick = () => { PR.form = PR.form === 'meta' ? null : 'meta'; PR.vals = { categoria: 'Viajes' }; pintarPres(); };
+  const nm = $('btnNuevaMeta'); if (nm) nm.onclick = () => { PR.form = PR.form === 'meta' ? null : 'meta'; PR.vals = { categoria: (d.categorias.find((c) => c.activa && c.tipo === 'Gasto' && /viaj/i.test(c.nombre)) || d.categorias.find((c) => c.activa && c.tipo === 'Gasto' && c.fv === 'Variable') || {}).nombre }; pintarPres(); };
   k.querySelectorAll('[data-mv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.mv] = i.value; }));
   k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.nc] = i.value; if (i.dataset.nc === 'tipo') pintarPres(); }));
   const nc = $('btnNuevaCat'); if (nc) nc.onclick = () => { PR.form = 'categoria'; PR.vals = { tipo: 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
@@ -1432,7 +1444,7 @@ function conectarPres() {
   });
   const cm = $('btnCrearMeta');
   if (cm) cm.onclick = async () => {
-    const v = PR.vals; const meta = { nombre: v.nombre, monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, categoria: v.categoria || 'Viajes' };
+    const v = PR.vals; const meta = { nombre: v.nombre, monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, categoria: v.categoria };
     PR.guardando = true; PR.err = ''; pintarPres();
     try { await enviar('guardarMeta', { meta: meta }); toast('Meta creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
     catch (e) { PR.guardando = false; PR.err = 'NO se guardó la meta: ' + e.message; pintarPres(); }
