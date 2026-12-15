@@ -101,7 +101,11 @@
   .alc button.on { border: 2px solid var(--ac); background: #EEF2FF; color: #3730A3; }
   .sug { border-radius: 14px; padding: 12px; display: flex; gap: 10px; align-items: center; }
   .sug button { flex: none; height: 36px; padding: 0 12px; border-radius: 10px; border: none; font: 700 12.5px Inter, sans-serif; color: #FFF; cursor: pointer; }
-  .cargando { opacity: 0.55; transition: opacity .2s; }
+  .cargando { opacity: 0.92; transition: opacity .2s; }
+  #actualizando { position: fixed; top: 10px; left: 50%; transform: translateX(-50%) translateY(-60px); background: #1E1B4B; color: #FFF; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; z-index: 60; transition: transform .2s; pointer-events: none; display: flex; gap: 6px; align-items: center; }
+  #actualizando.show { transform: translateX(-50%) translateY(0); }
+  #actualizando i { width: 8px; height: 8px; border-radius: 50%; background: #A5B4FC; animation: lat 1s infinite; }
+  @keyframes lat { 50% { opacity: .3; } }
   @keyframes gira { to { transform: rotate(360deg); } }
   .gira svg { animation: gira 0.9s linear infinite; }
 </style>
@@ -123,6 +127,7 @@
     <div id="errConfig" class="err hidden"></div>
     <button class="btn" id="btnGuardar">Conectar</button>
     <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
+    <div id="medicion" class="hidden" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ln);padding-top:12px"></div>
   </section>
 
   <!-- Inicio -->
@@ -143,6 +148,7 @@
     </div>
     <div id="iniMes" class="mesnav hidden" style="align-self:center"><button id="iniAnt" aria-label="Mes anterior">‹</button><span id="iniMesTxt" style="min-width:150px"></span><button id="iniSig" aria-label="Mes siguiente">›</button></div>
     <div id="errInicio" class="err hidden"></div>
+    <div id="colaBox" class="hidden"></div>
     <div id="contenido"></div>
   </section>
 
@@ -189,6 +195,7 @@
   <button data-fase="5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Presupuesto</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="actualizando"><i></i>Actualizando…</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -211,22 +218,88 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('sh
 
 // ---------- Conexión con el puente ----------
 const ajustes = () => ({ url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' });
+// Pastilla "Actualizando…" mientras haya algo cargando
+let enVuelo = 0;
+function vuelo(d) { enVuelo = Math.max(0, enVuelo + d); $('actualizando').classList.toggle('show', enVuelo > 0); }
+// Error de red (sin señal o el puente no contestó bien): esos se pueden reintentar
+function errorRed(e) { const x = new Error('Sin conexión'); x.red = true; x.causa = e; return x; }
+function anotarMedicion(accion, t0, j) {
+  try {
+    const m = JSON.parse(localStorage.getItem('mediciones') || '[]');
+    m.unshift({ accion: accion, cuando: Date.now(), total: Date.now() - t0, puente: j._ms || 0, cache: !!j._cache, hojas: j._t || {} });
+    localStorage.setItem('mediciones', JSON.stringify(m.slice(0, 15)));
+  } catch (e) {}
+}
 async function llamar(accion, extra) {
   const { url, clave } = ajustes();
   const mas = Object.entries(extra || {}).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('');
-  const r = await fetch(url + '?accion=' + encodeURIComponent(accion) + '&clave=' + encodeURIComponent(clave) + mas);
-  const j = await r.json();
+  const t0 = Date.now();
+  vuelo(1);
+  let j;
+  try {
+    const r = await fetch(url + '?accion=' + encodeURIComponent(accion) + '&clave=' + encodeURIComponent(clave) + mas);
+    j = await r.json();
+  } catch (e) { throw errorRed(e); } finally { vuelo(-1); }
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  anotarMedicion(accion, t0, j);
+  return j.data;
+}
+async function enviar(accion, datos) {
+  const { url, clave } = ajustes();
+  let j;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion: accion, clave: clave }, datos)) });
+    j = await r.json();
+  } catch (e) { throw errorRed(e); }
   if (!j.ok) throw new Error(j.error || 'Error desconocido');
   return j.data;
 }
 
-async function enviar(accion, datos) {
-  const { url, clave } = ajustes();
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion: accion, clave: clave }, datos)) });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Error desconocido');
-  return j.data;
+// ---------- Registros sin internet ----------
+// Si no hay señal, el registro se guarda en el celular y se sube solo después.
+// No se duplica: el puente reconoce el idPeticion aunque llegue horas después.
+const cola = () => { try { return JSON.parse(localStorage.getItem('cola') || '[]'); } catch (e) { return []; } };
+const ponerCola = (c) => localStorage.setItem('cola', JSON.stringify(c));
+let subiendoCola = false;
+async function subirCola(avisar) {
+  if (subiendoCola || !cola().length || !ajustes().clave) return;
+  subiendoCola = true;
+  let subidos = 0, fallo = null;
+  try {
+    for (const x of cola()) {
+      try {
+        await enviar('guardar', { registro: x.registro });
+        ponerCola(cola().filter((y) => y.registro.idPeticion !== x.registro.idPeticion));
+        subidos++;
+      } catch (e) {
+        if (e.red) { fallo = 'red'; break; }
+        // El puente lo rechazó (por ejemplo, una cuenta que ya no existe): se queda con el error para que lo veas
+        ponerCola(cola().map((y) => (y.registro.idPeticion === x.registro.idPeticion ? Object.assign({}, y, { error: e.message }) : y)));
+      }
+    }
+  } finally { subiendoCola = false; }
+  if (subidos) {
+    toast('Se subieron ' + subidos + ' registro' + (subidos > 1 ? 's' : '') + ' que estaban en el celular ✓');
+    Object.keys(localStorage).filter((x) => x.startsWith('reg_') || x.startsWith('pres_')).forEach((x) => localStorage.removeItem(x));
+    if (vistaActual === 'inicio') cargarInicio(true);
+  } else if (avisar && fallo) toast('Sigue sin conexión. Se suben solos cuando regrese la señal.');
+  if (vistaActual === 'inicio') pintarCola();
 }
+function pintarCola() {
+  const c = cola(), box = $('colaBox');
+  if (!box) return;
+  if (!c.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
+  const conError = c.filter((x) => x.error);
+  box.classList.remove('hidden');
+  box.innerHTML = '<div class="alerta" style="background:#FFFBEB;border:1px solid #FDE68A"><div class="ic" style="background:#D97706">⇡</div>'
+    + '<div style="flex:1;display:flex;flex-direction:column;gap:2px"><div style="font-size:14px;font-weight:700;color:#92400E">' + c.length + ' registro' + (c.length > 1 ? 's' : '') + ' en el celular sin subir</div>'
+    + '<div style="font-size:12.5px;color:#334155">' + c.slice(0, 3).map((x) => esc(x.registro.descripcion) + ' ' + pesos(x.registro.importe)).join(' · ') + (c.length > 3 ? '…' : '') + '. Todavía no cuentan en estos números.</div>'
+    + (conError.length ? '<div style="font-size:12.5px;color:#B91C1C">No se pudo subir: ' + conError.map((x) => esc(x.registro.descripcion) + ' (' + esc(x.error) + ')').join('; ') + ' <button id="btnColaBorrar" style="border:none;background:none;color:#B91C1C;font-weight:700;text-decoration:underline;padding:0;font-size:12.5px">Descartarlos</button></div>' : '')
+    + '</div><button class="btn" id="btnColaSubir" style="height:38px;padding:0 12px;font-size:13px">Subir</button></div>';
+  $('btnColaSubir').onclick = () => subirCola(true);
+  const bb = $('btnColaBorrar'); if (bb) bb.onclick = () => { ponerCola(cola().filter((x) => !x.error)); pintarCola(); };
+}
+window.addEventListener('online', () => subirCola(false));
 
 let vistaActual = 'inicio';
 function mostrar(vista) {
@@ -240,16 +313,33 @@ function mostrar(vista) {
 // ---------- Pantalla de Inicio ----------
 const INI = { mes: null, meses: [] }; // mes = null: el mes en curso
 const claveInicio = () => (INI.mes ? 'inicio_' + INI.mes : 'ultimoInicio');
-async function cargarInicio() {
+// Las listas para registrar se piden en segundo plano, así "+" abre al instante
+let ultimaPrecarga = 0;
+async function precargarListas() {
+  if (Date.now() - ultimaPrecarga < 120000) return;
+  ultimaPrecarga = Date.now();
+  try {
+    const nuevas = await llamar('listas');
+    L = nuevas;
+    localStorage.setItem('ultimasListas', JSON.stringify(L));
+    localStorage.setItem('personas', JSON.stringify(L.personas));
+  } catch (e) {}
+}
+async function cargarInicio(fresco) {
   $('errInicio').classList.add('hidden');
+  pintarCola();
   $('btnRecargar').classList.add('gira');
   $('contenido').classList.add('cargando');
   const pedido = INI.mes;
   try {
-    const d = await llamar('inicio', pedido ? { mes: pedido } : {});
+    const extra = pedido ? { mes: pedido } : {};
+    if (fresco === true) extra.fresco = 1;
+    const d = await llamar('inicio', extra);
     localStorage.setItem(pedido ? 'inicio_' + pedido : 'ultimoInicio', JSON.stringify(d));
     if (INI.mes !== pedido) return; // ya se cambió de mes mientras cargaba
     pintarInicio(d);
+    subirCola(false);
+    setTimeout(precargarListas, 300);
   } catch (e) {
     if (INI.mes !== pedido) return;
     $('errInicio').textContent = 'No se pudo actualizar: ' + e.message;
@@ -807,6 +897,13 @@ async function guardarRegistro() {
     localStorage.removeItem('ultimasListas');
     volverDeRegistrar(true);
   } catch (e) {
+    if (e.red && !R.editId) {
+      // Sin señal: se guarda en el celular y se sube solo
+      ponerCola(cola().filter((x) => x.registro.idPeticion !== registro.idPeticion).concat([{ registro: registro, cuando: Date.now() }]));
+      toast('Sin internet: se guardó en el celular y se sube solo');
+      volverDeRegistrar(false);
+      return;
+    }
     R.guardando = false;
     R.error = 'NO se guardó: ' + e.message + '. Revisa tu internet e intenta de nuevo.';
     pintarRegistrar();
@@ -1398,6 +1495,7 @@ function htmlPlan(d) {
   h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Compromisos (se mueven en Cuentas)</b><span class="num" style="font-weight:700">' + pesos(comp) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
     + d.detalleCompromisos.map((x) => '<div class="pfila" style="flex-direction:row;justify-content:space-between"><span style="font-size:14px;font-weight:600">' + esc(nomCta(x.cuenta)) + '</span><span class="num" style="font-weight:700;color:var(--mu)">' + pesos(x.monto) + '</span></div>').join('') + '</div></div>';
   h += htmlCargosFijos(d);
+  h += htmlListaCategorias(d);
   [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
     const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
     h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + titulo + '</b><span class="num" style="font-weight:700">' + pesos(sumV(cs)) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
@@ -1526,8 +1624,23 @@ function htmlFormRecurrente(d) {
       + '<div class="small" style="padding:0 6px">Si solo dejará de cobrarse un tiempo, mejor ponlo en Pausado.</div>');
 }
 
+// Lista de categorías para editarlas (nombre, Fija/Variable, activa)
+function htmlListaCategorias(d) {
+  const cats = d.categorias, act = cats.filter((c) => c.activa), inact = cats.filter((c) => !c.activa);
+  let h = '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Categorías</b><span>' + act.length + ' activas</span></div>'
+    + '<div class="card" style="padding:2px 14px;gap:0">'
+    + '<button class="reg" id="togCats" style="padding:12px 0"><span class="tx"><b>Editar categorías</b><span class="small">Cambiar nombre, fija o variable, desactivar' + (inact.length ? ' · ' + inact.length + ' inactivas' : '') + '</span></span><span style="font-size:16px;color:var(--mu2)">' + (PR.verCats ? '▴' : '▾') + '</span></button>';
+  if (PR.verCats) {
+    const fila = (c) => '<button class="reg" data-ecat="' + esc(c.nombre) + '" style="' + (c.activa ? '' : 'opacity:.5') + '"><i class="sq" style="width:12px;height:12px;border-radius:4px;background:' + (c.tipo === 'Ingreso' ? colorIng(c.nombre) : color(c.nombre)) + '"></i>'
+      + '<span class="tx"><b>' + esc(c.nombre) + '</b><span class="small">' + (c.tipo === 'Ingreso' ? 'Ingreso' : 'Gasto ' + (c.fv || 'Variable').toLowerCase()) + (c.activa ? '' : ' · Inactiva') + '</span></span><span style="color:var(--mu2)">›</span></button>';
+    h += ['Gasto', 'Ingreso'].map((t) => cats.filter((c) => c.tipo === t).sort((a, b) => (b.activa - a.activa) || a.nombre.localeCompare(b.nombre)).map(fila).join('')).join('');
+  }
+  return h + '</div></div>';
+}
+
 function htmlFormCategoria() {
   const v = PR.vals;
+  if (v.original) return htmlEditarCategoria();
   return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="catVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">Nueva categoría</h1></div>'
     + '<div class="card" style="padding:6px 16px;gap:0">'
     + '<div class="campo"><label for="ncNombre">Nombre</label><input id="ncNombre" data-nc="nombre" style="width:190px;text-align:left" value="' + esc(v.nombre || '') + '"></div>'
@@ -1537,6 +1650,26 @@ function htmlFormCategoria() {
     + '<div class="small" style="padding:0 6px;line-height:1.45">Fija: se aparta del disponible desde el día 1 (renta, servicios). Variable: se va gastando (restaurantes, ropa). El monto mensual aplica a todos los meses; luego lo puedes ajustar por mes.</div>'
     + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
     + '<button class="btn" id="btnCrearCat"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Crear categoría') + '</button>';
+}
+
+function htmlEditarCategoria() {
+  const v = PR.vals, d = PR.d[mesTab()] || {};
+  const recs = (d.recurrentes || []).filter((r) => r.activo && r.cat === v.original);
+  const avisos = [];
+  if (v.nombre && v.nombre.trim() !== v.original) avisos.push('Al cambiar el nombre también lo cambio en todos sus gastos o ingresos, cargos fijos, ajustes y metas. Nada se pierde.');
+  if (v.tipo === 'Gasto' && v.fv !== v.fvOriginal) avisos.push('Cambiar a ' + (v.fv === 'Fija' ? 'fija' : 'variable') + ' también cambia cómo se cuenta en los meses pasados (gasto fijo o variable).');
+  if (!v.activa && v.activaOriginal) avisos.push('Inactiva: ya no sale al registrar ni en el presupuesto de los próximos meses. Sus registros viejos se quedan igual.' + (recs.length ? ' Ojo: tiene ' + recs.length + ' cargo' + (recs.length > 1 ? 's' : '') + ' fijo' + (recs.length > 1 ? 's' : '') + ' activo' + (recs.length > 1 ? 's' : '') + ' (' + recs.map((r) => esc(r.desc)).join(', ') + '); cámbialos de categoría o páusalos.' : ''));
+  return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="catVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">Editar categoría</h1></div>'
+    + '<div class="card" style="padding:6px 16px;gap:0">'
+    + '<div class="campo"><label for="ecNombre">Nombre</label><input id="ecNombre" data-nc="nombre" style="width:190px;text-align:left" value="' + esc(v.nombre || '') + '"></div>'
+    + '<div class="campo"><label>Tipo</label><span style="font-weight:600">' + esc(v.tipo) + '</span></div>'
+    + (v.tipo === 'Gasto' ? '<div class="campo"><label>Fija o variable</label><div class="alc"><button data-efv="Fija" class="' + (v.fv === 'Fija' ? 'on' : '') + '">Fija</button><button data-efv="Variable" class="' + (v.fv !== 'Fija' ? 'on' : '') + '">Variable</button></div></div>' : '')
+    + '<div class="campo"><label>Estado</label><div class="alc"><button data-eact="1" class="' + (v.activa ? 'on' : '') + '">Activa</button><button data-eact="0" class="' + (!v.activa ? 'on' : '') + '">Inactiva</button></div></div>'
+    + '</div>'
+    + avisos.map((a) => '<div class="small" style="padding:0 6px;line-height:1.45">' + a + '</div>').join('')
+    + '<div class="small" style="padding:0 6px;line-height:1.45">El monto se cambia en la lista del presupuesto, con los botones − y +.</div>'
+    + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
+    + '<button class="btn" id="btnEditarCat"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Guardar cambios') + '</button>';
 }
 
 function conectarPres() {
@@ -1564,6 +1697,29 @@ function conectarPres() {
   k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.nc] = i.value; if (i.dataset.nc === 'tipo') pintarPres(); }));
   const nc = $('btnNuevaCat'); if (nc) nc.onclick = () => { PR.form = 'categoria'; PR.vals = { tipo: 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
   const cv = $('catVolver'); if (cv) cv.onclick = () => { PR.form = null; PR.err = ''; pintarPres(); };
+  // Editar categorías
+  const tc = $('togCats'); if (tc) tc.onclick = () => { PR.verCats = !PR.verCats; pintarPres(); };
+  on('[data-ecat]', (b) => {
+    const c = d.categorias.find((x) => x.nombre === b.dataset.ecat); if (!c) return;
+    PR.form = 'categoria'; PR.err = '';
+    PR.vals = { original: c.nombre, nombre: c.nombre, tipo: c.tipo, fv: c.fv || 'Variable', fvOriginal: c.fv || 'Variable', activa: c.activa, activaOriginal: c.activa };
+    pintarPres(); window.scrollTo(0, 0);
+  });
+  on('[data-efv]', (b) => { PR.vals.fv = b.dataset.efv; pintarPres(); });
+  on('[data-eact]', (b) => { PR.vals.activa = b.dataset.eact === '1'; pintarPres(); });
+  const ecN = $('ecNombre'); if (ecN) ecN.addEventListener('change', () => pintarPres());
+  const ec = $('btnEditarCat'); if (ec) ec.onclick = async () => {
+    const v = PR.vals;
+    if (!String(v.nombre || '').trim()) { PR.err = 'Falta el nombre'; pintarPres(); return; }
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try {
+      const r = await enviar('guardarCategoria', { categoria: { original: v.original, nombre: v.nombre.trim(), fv: v.fv, activa: v.activa } });
+      const n = Object.values(r.cambiados || {}).reduce((t, x) => t + x, 0);
+      PR.guardando = false; PR.form = null; PR.verCats = true;
+      await recargar();
+      toast('Categoría guardada ✓' + (n ? ' · se actualizaron ' + n + ' registros' : ''));
+    } catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
   // Cargos fijos
   const tr = $('togRec'); if (tr) tr.onclick = () => { PR.verRec = !PR.verRec; pintarPres(); };
   on('[data-rec]', (b) => { const r = (d.recurrentes || []).find((x) => x.id === b.dataset.rec); if (!r) return; PR.form = 'rec'; PR.vals = Object.assign({}, r); PR.err = ''; PR.confirmaRec = false; pintarPres(); window.scrollTo(0, 0); });
@@ -1663,10 +1819,26 @@ $('btnGuardar').onclick = async () => {
 };
 $('btnCancelar').onclick = () => mostrar('inicio');
 $('btnVolver').onclick = () => volverDeRegistrar(false);
-$('btnRecargar').onclick = cargarInicio;
+$('btnRecargar').onclick = () => cargarInicio(true);
 $('iniAnt').onclick = () => irMesInicio(-1);
 $('iniSig').onclick = () => irMesInicio(1);
+function pintarMedicion() {
+  const m = (() => { try { return JSON.parse(localStorage.getItem('mediciones') || '[]'); } catch (e) { return []; } })();
+  const box = $('medicion');
+  if (!m.length) { box.classList.add('hidden'); return; }
+  const seg = (ms) => (ms / 1000).toFixed(1) + ' s';
+  const nombres = { inicio: 'Inicio', listas: 'Listas para registrar', registros: 'Gastos', cuentas: 'Cuentas', presupuesto: 'Presupuesto' };
+  box.classList.remove('hidden');
+  box.innerHTML = '<b style="font-size:14px">Velocidad (últimas cargas)</b>'
+    + '<div class="small">Total = lo que esperaste. Sheet = lo que tardó Google en leer y calcular. Lo demás es internet y el arranque del puente.</div>'
+    + m.slice(0, 8).map((x) => {
+      const hojas = Object.entries(x.hojas).sort((a, b) => b[1] - a[1]).filter((h) => h[1] >= 100).slice(0, 3).map((h) => esc(h[0]) + ' ' + seg(h[1])).join(', ');
+      return '<div style="font-size:12.5px;border-top:1px solid var(--ln);padding-top:6px"><div class="row"><b>' + (nombres[x.accion] || esc(x.accion)) + '</b><b class="num">' + seg(x.total) + '</b></div>'
+        + '<div class="small">' + new Date(x.cuando).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (x.cache ? 'respuesta guardada (sin leer el Sheet)' : 'Sheet ' + seg(x.puente) + (hojas ? ' · ' + hojas : '')) + '</div></div>';
+    }).join('');
+}
 $('btnAjustes').onclick = () => {
+  pintarMedicion();
   pintarQuien();
   $('url').value = ajustes().url;
   $('clave').value = '';
@@ -1692,6 +1864,7 @@ document.querySelectorAll('nav button').forEach((b) => {
 // Al regresar a la app (por ejemplo, después de registrar en AppSheet), se actualiza sola
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !ajustes().clave) return;
+  subirCola(false);
   if (vistaActual === 'inicio') cargarInicio();
   if (vistaActual === 'lista') cargarLista();
   if (vistaActual === 'cuentas' && !CT.form) cargarCuentas();
@@ -1703,6 +1876,7 @@ if (ajustes().url && ajustes().clave) {
   mostrar('inicio');
   const guardado = localStorage.getItem('ultimoInicio');
   if (guardado) { try { pintarInicio(JSON.parse(guardado)); } catch (e) {} }
+  pintarCola();
   cargarInicio();
 } else {
   mostrar('config');
