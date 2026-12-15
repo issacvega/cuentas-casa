@@ -521,7 +521,6 @@ function pintarCierre(d) {
     + fila('Gasto variable', -c.gastoVariable, 'Presupuesto: ' + pesos(cv.variable.plan))
     + (c.creditos ? fila('Pagos a créditos', -c.creditos) : '')
     + (c.ahorro ? fila(c.ahorro > 0 ? 'Ahorro' : 'Sacaron del ahorro', -c.ahorro) : '')
-    + (c.terceros ? fila(c.terceros < 0 ? 'Prestado a otros' : 'Les pagaron préstamos', c.terceros, 'Lo que prestaron menos lo que les regresaron') : '')
     + '<div class="row" style="padding:10px 0 0;border-top:2px solid #E2E8F0;font-size:15px"><b>Resultado</b><b class="num" style="color:' + (pos ? '#15803D' : '#B91C1C') + '">' + (pos ? '+' : '−') + pesos(Math.abs(c.resultado)) + '</b></div></div>';
 
   // Contra el presupuesto
