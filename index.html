@@ -114,6 +114,48 @@
   @keyframes lat { 50% { opacity: .3; } }
   @keyframes gira { to { transform: rotate(360deg); } }
   .gira svg { animation: gira 0.9s linear infinite; }
+  .iniCont { display: flex; flex-direction: column; gap: 14px; }
+  .lblesc, #velo, .navLogo { display: none; }
+  .tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+  .tabla th { text-align: left; font-size: 12px; font-weight: 700; color: var(--mu2); padding: 10px 12px; border-bottom: 1px solid #E2E8F0; background: #F8FAFC; }
+  .tabla td { padding: 10px 12px; border-bottom: 1px solid var(--ln); vertical-align: middle; }
+  .tabla tbody tr:last-child td { border-bottom: none; }
+  .tabla tbody tr { cursor: pointer; }
+  .tabla tbody tr:hover td, .tabla tbody tr:focus-visible td { background: #F5F7FF; }
+  .tabla .der { text-align: right; }
+  .chipcat { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #334155; }
+  /* ---------- Escritorio (pantallas anchas) ---------- */
+  @media (min-width: 1024px) {
+    main { max-width: 1240px; margin: 0 0 0 240px; padding: 28px 40px 60px; }
+    nav { left: 0; top: 0; bottom: 0; transform: none; width: 240px; height: auto; border-radius: 0; box-shadow: none; border-right: 1px solid #E2E8F0; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 22px 16px; gap: 6px; }
+    nav .navLogo { display: flex; order: -2; align-items: center; gap: 10px; padding: 0 8px 16px; font: 800 16px Inter, sans-serif; color: var(--tx); }
+    nav .navLogo i { width: 34px; height: 34px; border-radius: 11px; background: var(--ac); color: #FFF; display: flex; align-items: center; justify-content: center; font: 800 14px Inter, sans-serif; font-style: normal; }
+    nav button { flex-direction: row; justify-content: flex-start; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 600; min-width: 0; color: #475569; }
+    nav button:hover { background: #F8FAFC; }
+    nav button.on { background: #EEF2FF; color: #4338CA; }
+    nav .mas { order: -1; width: auto; height: 48px; min-width: 0; border-radius: 14px; margin: 0 0 14px; justify-content: center; gap: 8px; font: 700 15px Inter, sans-serif; }
+    nav .mas:hover { background: #4338CA; }
+    nav .mas svg { width: 18px; height: 18px; }
+    .lblesc { display: inline; }
+    nav .mas kbd { font: 600 11px Inter, sans-serif; background: rgba(255,255,255,.22); border-radius: 6px; padding: 2px 6px; }
+    .iniCont { display: block; columns: 2; column-gap: 16px; }
+    .iniCont > * { break-inside: avoid; margin-bottom: 16px; }
+    .iniCont > .avisosIni, .iniCont > .alerta, .iniCont > .grid2 { column-span: all; }
+    .iniCont > .grid2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .iniCont svg[viewBox="0 0 322 170"] { max-height: 260px; }
+    #registrar.panel { position: fixed; top: 0; right: 0; bottom: 0; width: 460px; max-width: 100vw; overflow-y: auto; background: var(--bg); padding: 22px 22px 40px; z-index: 40; box-shadow: -12px 0 32px rgba(15,23,42,.18); }
+    body.conPanel #velo { display: block; position: fixed; inset: 0; background: rgba(15,23,42,.28); z-index: 35; }
+    .md { display: grid; grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .mdIzq, .mdDer { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .mdDer #ctaVolver { display: none; }
+    .cta.sel { background: #EEF2FF; border-radius: 12px; margin: 2px -8px; padding: 11px 8px; width: calc(100% + 16px); }
+    #presCont { max-width: 1120px; }
+    #config { max-width: 560px; }
+    #presCont .card:has(> .pfila:nth-child(4)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+    #presCont .card:has(> .pfila:nth-child(4)) > .pfila:nth-child(2) { border-top: none; }
+    .toast { bottom: 32px; left: calc(50% + 120px); }
+    #actualizando { left: calc(50% + 120px); }
+  }
 </style>
 </head>
 <body>
@@ -133,6 +175,7 @@
     <div id="errConfig" class="err hidden"></div>
     <button class="btn" id="btnGuardar">Conectar</button>
     <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
+    <div id="tgBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--ln);padding-top:12px"></div>
     <div id="medicion" class="hidden" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ln);padding-top:12px"></div>
   </section>
 
@@ -193,10 +236,12 @@
   </section>
 </main>
 
+<div id="velo"></div>
 <nav id="nav" class="hidden" aria-label="Menú principal">
+  <span class="navLogo" aria-hidden="true"><i>CC</i>Cuentas Casa</span>
   <button class="on" data-fase="0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
   <button data-fase="3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>Gastos</button>
-  <button class="mas" data-fase="2" aria-label="Registrar"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+  <button class="mas" data-fase="2" aria-label="Registrar"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span class="lblesc">Registrar</span><kbd class="lblesc">N</kbd></button>
   <button data-fase="4"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Cuentas</button>
   <button data-fase="5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Presupuesto</button>
 </nav>
@@ -283,7 +328,8 @@ async function subirCola(avisar) {
   try {
     for (const x of cola()) {
       try {
-        await enviar('guardar', { registro: x.registro });
+        const res = await enviar('guardar', { registro: x.registro });
+        if (res && res.aviso) setTimeout(() => toast('🔔 ' + res.aviso.nombre + ' quedó como pagado' + (res.aviso.siguiente ? ' · próximo aviso ' + fmtFecha(res.aviso.siguiente) : '')), 2400);
         ponerCola(cola().filter((y) => y.registro.idPeticion !== x.registro.idPeticion));
         subidos++;
       } catch (e) {
@@ -325,13 +371,30 @@ function pintarCola() {
 window.addEventListener('online', () => subirCola(false));
 
 let vistaActual = 'inicio';
+const ESC = () => window.matchMedia('(min-width: 1024px)').matches;
+const PRINCIPALES = ['inicio', 'lista', 'cuentas', 'presupuesto'];
 function mostrar(vista) {
+  // Escritorio: Registrar se abre como panel a la derecha, sin salir de la pantalla actual
+  if (vista === 'registrar' && ESC() && PRINCIPALES.includes(vistaActual)) {
+    $('registrar').classList.remove('hidden'); $('registrar').classList.add('panel'); $('registrar').scrollTop = 0;
+    document.body.classList.add('conPanel');
+    return;
+  }
+  const cerrandoPanel = document.body.classList.contains('conPanel') && vista === vistaActual;
+  $('registrar').classList.remove('panel'); document.body.classList.remove('conPanel');
   ['config', 'inicio', 'registrar', 'lista', 'cuentas', 'presupuesto'].forEach((v) => $(v).classList.toggle('hidden', v !== vista));
   $('nav').classList.toggle('hidden', !['inicio', 'lista', 'cuentas', 'presupuesto'].includes(vista));
   document.querySelectorAll('nav button[data-fase]').forEach((b) => b.classList.toggle('on', (b.dataset.fase === '0' && vista === 'inicio') || (b.dataset.fase === '3' && vista === 'lista') || (b.dataset.fase === '4' && vista === 'cuentas') || (b.dataset.fase === '5' && vista === 'presupuesto')));
   vistaActual = vista;
-  window.scrollTo(0, 0);
+  if (!cerrandoPanel) window.scrollTo(0, 0);
 }
+$('velo').onclick = () => volverDeRegistrar(false);
+// Atajos en escritorio: N = nuevo registro, Esc = cerrar el panel
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('conPanel')) { e.preventDefault(); volverDeRegistrar(false); return; }
+  if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey && ESC() && PRINCIPALES.includes(vistaActual)
+    && !document.body.classList.contains('conPanel') && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); abrirRegistrar(); }
+});
 
 // ---------- Pantalla de Inicio ----------
 const INI = { mes: null, meses: [] }; // mes = null: el mes en curso
@@ -417,6 +480,9 @@ function pintarInicio(d) {
   const quedaVar = cv.variable.plan - cv.variable.real;
   const diasRestan = Math.max(1, d.diasMes - d.diaMes + 1);
   let h = '';
+
+  // Pagos por vencer: no se quitan hasta que se paguen
+  if (d.avisos && d.avisos.length && d.esMesActual) h += htmlAvisosInicio(d.avisos);
 
   // Disponible
   h += '<div class="hero">'
@@ -523,8 +589,9 @@ function pintarInicio(d) {
     + '</div>';
 
   $('contenido').innerHTML = h;
-  $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+  $('contenido').style.cssText = ''; $('contenido').className = 'iniCont';
   const tm = $('togMsi'); if (tm) tm.onclick = () => { INI.verMsi = !INI.verMsi; const g = localStorage.getItem(claveInicio()); if (g) { const y = window.scrollY; pintarInicio(JSON.parse(g)); window.scrollTo(0, y); } };
+  conectarAvisosInicio(d);
   const pc = $('btnProgCargos');
   if (pc) pc.onclick = async () => {
     pc.disabled = true; pc.textContent = 'Registrando…';
@@ -535,6 +602,42 @@ function pintarInicio(d) {
       cargarInicio();
     } catch (e) { pc.disabled = false; pc.textContent = 'Registrar'; toast('No se pudo: ' + e.message); }
   };
+}
+
+// ---------- Avisos de pago (los que insisten) ----------
+function textoCuando(dias) { return dias < 0 ? 'Venció hace ' + (-dias) + ' día' + (dias === -1 ? '' : 's') : dias === 0 ? 'Vence hoy' : dias === 1 ? 'Vence mañana' : 'Vence en ' + dias + ' días'; }
+function htmlAvisosInicio(av) {
+  const urg = av.some((a) => a.dias <= 0);
+  let h = '<div class="card avisosIni" style="gap:2px;border:2px solid ' + (urg ? '#FCA5A5' : '#FDE68A') + ';background:' + (urg ? '#FFF5F5' : '#FFFDF5') + '">'
+    + '<div class="row" style="padding-bottom:6px;align-items:center"><h2 style="color:' + (urg ? '#B91C1C' : '#92400E') + '">' + (urg ? '⚠️ Pagos pendientes' : 'Pagos por vencer') + '</h2><span class="small">Se quita al pagar</span></div>';
+  av.forEach((a, i) => {
+    const f = fechaLocal(a.fecha), rojo = a.dias <= 0;
+    const nombre = nomCta(a.nombre);
+    h += '<div class="pago" style="flex-wrap:wrap;border-top-color:' + (urg ? '#FEE2E2' : '#FEF3C7') + '"><div class="fecha" style="' + (rojo ? 'background:#DC2626;color:#FFF' : 'background:#FEF3C7;color:#92400E') + '"><b>' + f.getDate() + '</b><span>' + MESES[f.getMonth()].slice(0, 3).toUpperCase() + '</span></div>'
+      + '<div style="flex:1;min-width:140px;display:flex;flex-direction:column;gap:1px"><div style="font-size:14px;font-weight:700">' + esc(nombre) + '</div><div class="num" style="font-size:12.5px;font-weight:600;color:' + (rojo ? '#B91C1C' : '#92400E') + '">' + textoCuando(a.dias) + (a.monto ? ' · ' + (a.estimado ? '~' : '') + pesos2(a.monto) : '') + '</div></div>'
+      + '<div style="display:flex;gap:6px">'
+      + '<button class="opc" data-avreg="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">Registrar pago</button>'
+      + '<button class="opc" data-avhecho="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#15803D;border-color:#BBF7D0;background:#F0FDF4">' + (INI.confirmaAv === a.clave ? '¿Seguro? Toca otra vez' : 'Ya lo pagué') + '</button></div></div>';
+  });
+  return h + '<div class="small" style="padding-top:6px">' + (av.some((a) => a.origen !== 'manual') ? 'Las tarjetas y deudas se quitan solas al registrar su pago. ' : '') + 'Si tienes Telegram vinculado, también te llega allá.</div></div>';
+}
+function conectarAvisosInicio(d) {
+  const av = d.avisos || [];
+  document.querySelectorAll('[data-avhecho]').forEach((b) => b.onclick = async () => {
+    const a = av[Number(b.dataset.avhecho)]; if (!a) return;
+    if (INI.confirmaAv !== a.clave) { INI.confirmaAv = a.clave; b.textContent = '¿Seguro? Toca otra vez'; return; }
+    INI.confirmaAv = null; b.disabled = true; b.textContent = 'Marcando…';
+    try {
+      const r = await enviar('avisoHecho', { avisoClave: a.clave, quien: quien() });
+      toast(nomCta(a.nombre) + ' marcado como pagado ✓' + (r && r.siguiente ? ' · próximo aviso ' + fmtFecha(r.siguiente) : ''));
+      cargarInicio(true);
+    } catch (e) { b.disabled = false; b.textContent = 'Ya lo pagué'; toast('No se pudo: ' + e.message); }
+  });
+  document.querySelectorAll('[data-avreg]').forEach((b) => b.onclick = () => {
+    const a = av[Number(b.dataset.avreg)]; if (!a) return;
+    if (a.origen === 'manual') abrirRegistrar({ tipo: 'Gasto', desc: a.nombre, monto: a.monto ? String(a.monto) : '' });
+    else abrirRegistrar({ tipo: 'Movimiento', destino: a.nombre, desc: 'Pago ' + nomCta(a.nombre), monto: a.monto ? String(a.monto) : '' });
+  });
 }
 
 // Inicio de un mes que ya cerró
@@ -577,7 +680,7 @@ function pintarCierre(d) {
   }
   h += '<div class="small" style="text-align:center;padding:0 10px">Para ver cada gasto de ' + nm + ', ve a Gastos y cambia el mes.</div>';
   $('contenido').innerHTML = h;
-  $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+  $('contenido').style.cssText = ''; $('contenido').className = 'iniCont';
 }
 
 function graficaRitmo(r, hasta, mes) {
@@ -1030,6 +1133,10 @@ function htmlGastos(d) {
   if (prog.length) h += colapsa('prog', 'Programados (' + prog.length + ')', pr, LST.showProg, prog.map((x) => filaReg(x, { sub: corto(x.cat) + ' · ' + nomCta(x.cuenta) + ' · ' + fechaLocal(x.fecha).getDate() + ' ' + MESES[fechaLocal(x.fecha).getMonth()].slice(0, 3), monto: x.cuota, monColor: 'var(--mu)', badge: x.meses > 1 ? '1 de ' + x.meses : '' })).join(''));
   if (prev.length) h += colapsa('msi', 'MSI de compras anteriores (' + prev.length + ')', msi, LST.showMsi, prev.map((x) => filaReg(x, { sub: x.k + ' de ' + x.meses + ' · ' + nomCta(x.cuenta), monto: x.cuota })).join(''));
 
+  if (ESC() && lst.length) {
+    h += tablaRegs(lst.map((x) => ({ x: x, tipo: 'Gasto', cat: x.cat, cuenta: nomCta(x.cuenta), monto: x.cuota, badge: x.meses > 1 ? '1 de ' + x.meses : '' })), 'Categoría', 'Cuenta');
+    return h;
+  }
   const porDia = {};
   lst.forEach((x) => { (porDia[x.fecha] = porDia[x.fecha] || []).push(x); });
   const hoyStr = d.hoy, ayer = (() => { const a = fechaLocal(d.hoy); a.setDate(a.getDate() - 1); return mesClave(a) + '-' + String(a.getDate()).padStart(2, '0'); })();
@@ -1085,8 +1192,9 @@ function htmlIngresos(d) {
     + '</div><div class="leg"><span><i class="sq" style="width:10px;height:10px;background:#15803D"></i>Recibido</span><span><i class="sq" style="width:10px;height:10px;background:#BBF7D0"></i>Por llegar</span><span><i class="sq" style="width:10px;height:10px;border:2px dashed #94A3B8"></i>Plan</span></div></div>';
 
   const lst = d.ingresos.filter((x) => !LST.icat || x.cat === LST.icat);
-  h += '<div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + (LST.icat ? 'Recibido · ' + esc(LST.icat) : 'Registrados este mes') + '</b><span class="num" style="font-weight:600">' + pesos(lst.reduce((t, x) => t + x.importe, 0)) + '</span></div>'
-    + '<div class="card" style="padding:2px 16px;gap:0">' + (lst.length ? lst.map((x) => filaReg(x, { tipo: 'Ingreso', color: colorIng(x.cat), icono: x.cat.charAt(0), signo: '+', monColor: '#15803D',
+  h += '<div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + (LST.icat ? 'Recibido · ' + esc(LST.icat) : 'Registrados este mes') + '</b><span class="num" style="font-weight:600">' + pesos(lst.reduce((t, x) => t + x.importe, 0)) + '</span></div>';
+  if (ESC() && lst.length) return h + tablaRegs(lst.map((x) => ({ x: x, tipo: 'Ingreso', cat: x.cat, colorCat: colorIng(x.cat), cuenta: nomCta(x.cuenta), monto: x.importe, signo: '+', monColor: '#15803D', badge: x.programado ? 'Programado' : '' })), 'Categoría', 'Cuenta');
+  h += '<div class="card" style="padding:2px 16px;gap:0">' + (lst.length ? lst.map((x) => filaReg(x, { tipo: 'Ingreso', color: colorIng(x.cat), icono: x.cat.charAt(0), signo: '+', monColor: '#15803D',
       sub: fechaLocal(x.fecha).getDate() + ' ' + MESES[fechaLocal(x.fecha).getMonth()].slice(0, 3) + ' · ' + x.cat + ' · ' + nomCta(x.cuenta), badge: x.programado ? 'Programado' : '' })).join('')
       : '<div class="sub" style="padding:14px 0;text-align:center">' + (LST.icat ? 'Todavía no llega nada de ' + esc(LST.icat) : 'No hay ingresos este mes') + '</div>') + '</div>';
   return h;
@@ -1109,6 +1217,7 @@ function htmlMovs(d) {
   let h = '<div class="card"><div class="row"><span class="sub">' + (f[0] === 'Todos' ? 'Movido en el mes' : esc(f[0])) + '</span><span class="num" style="font-size:24px;font-weight:800">' + pesos(tot) + '</span></div>'
     + '<div class="small">Los movimientos no cuentan como gasto ni como ingreso: solo pasan dinero de una cuenta a otra.</div></div>';
   h += '<div class="chips">' + FILTROS_MOV.map((x) => '<button class="opc' + (f[0] === x[0] ? ' on' : '') + '" data-mfil="' + x[0] + '">' + x[0] + '</button>').join('') + '</div>';
+  if (ESC() && lst.length) return h + tablaRegs(lst.map((x) => ({ x: x, tipo: 'Movimiento', cat: nomCta(x.origen), colorCat: COLCTA[t[x.origen]] || '#94A3B8', cuenta: nomCta(x.destino), monto: x.importe, badge: x.programado ? 'Programado' : '' })), 'De', 'A');
   const porDia = {};
   lst.forEach((x) => { (porDia[x.fecha] = porDia[x.fecha] || []).push(x); });
   Object.keys(porDia).sort().reverse().forEach((fe) => {
@@ -1122,6 +1231,22 @@ function htmlMovs(d) {
 
 const colorIng = (c) => colorAuto('ingreso:' + c);
 
+// Tabla de registros (escritorio): clic en una fila para editarla
+function tablaRegs(filas, col3, col4) {
+  return '<div class="card" style="padding:4px 6px;overflow-x:auto"><table class="tabla"><thead><tr>'
+    + '<th scope="col" style="width:11%">Fecha</th><th scope="col" style="width:30%">Descripción</th><th scope="col" style="width:20%">' + col3 + '</th><th scope="col" style="width:18%">' + col4 + '</th><th scope="col" style="width:8%">Quién</th><th scope="col" class="der" style="width:13%">Monto</th></tr></thead><tbody>'
+    + filas.map((f) => {
+      const x = f.x, fd = fechaLocal(x.fecha);
+      return '<tr data-edit="' + esc(x.id) + '" data-etipo="' + f.tipo + '" tabindex="0">'
+        + '<td class="num">' + fd.getDate() + ' ' + MESES[fd.getMonth()].slice(0, 3) + '</td>'
+        + '<td style="font-weight:600">' + esc(x.desc) + (x.nota ? '<div class="small" style="font-weight:400">' + esc(x.nota) + '</div>' : '') + '</td>'
+        + '<td><span class="chipcat"><i class="sq" style="width:9px;height:9px;border-radius:3px;background:' + (f.colorCat || color(f.cat)) + '"></i>' + esc(f.tipo === 'Movimiento' ? f.cat : corto(f.cat)) + '</span></td>'
+        + '<td style="color:var(--mu)">' + esc(f.cuenta) + '</td>'
+        + '<td style="color:var(--mu)">' + esc(x.quien ? nombrePersona(x.quien) : '') + '</td>'
+        + '<td class="der num" style="font-weight:700;' + (f.monColor ? 'color:' + f.monColor : '') + '">' + (f.signo || '') + pesos2(f.monto) + (f.badge ? '<div><span class="badge">' + esc(f.badge) + '</span></div>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
 function conectarLista() {
   const c = $('listaCont');
   const on = (sel, fn) => c.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
@@ -1130,6 +1255,7 @@ function conectarLista() {
   on('[data-icat]', (b) => { LST.icat = LST.icat === b.dataset.icat ? null : b.dataset.icat; pintarLista(); });
   on('[data-colapsa]', (b) => { if (b.dataset.colapsa === 'prog') LST.showProg = !LST.showProg; else LST.showMsi = !LST.showMsi; pintarLista(); });
   on('[data-edit]', (b) => abrirEdicion(b.dataset.etipo, b.dataset.edit));
+  c.querySelectorAll('tr[data-edit]').forEach((tr) => tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirEdicion(tr.dataset.etipo, tr.dataset.edit); }));
   const bu = $('buscar');
   if (bu) bu.addEventListener('input', () => {
     LST.q = bu.value;
@@ -1182,8 +1308,14 @@ async function cargarCuentas() {
 
 function pintarCuentas() {
   if (!CT.d) return;
-  const c = CT.form ? htmlFormCuenta() : CT.sel ? htmlDetalleCuenta(CT.d.cuentas.find((x) => x.nombre === CT.sel)) : htmlListaCuentas();
-  $('cuentasCont').innerHTML = c;
+  if (ESC()) {
+    if (CT.sel && !CT.d.cuentas.some((x) => x.nombre === CT.sel)) CT.sel = null;
+    if (!CT.sel && CT.form !== 'nueva') { const p = CT.d.cuentas.find((x) => x.activa); if (p) { CT.sel = p.nombre; CT.vals = valsDeCuenta(p); } }
+    const der = CT.form ? htmlFormCuenta() : CT.sel ? htmlDetalleCuenta(CT.d.cuentas.find((x) => x.nombre === CT.sel)) : '';
+    $('cuentasCont').innerHTML = '<div class="md"><div class="mdIzq">' + htmlListaCuentas() + '</div><div class="mdDer">' + der + '</div></div>';
+  } else {
+    $('cuentasCont').innerHTML = CT.form ? htmlFormCuenta() : CT.sel ? htmlDetalleCuenta(CT.d.cuentas.find((x) => x.nombre === CT.sel)) : htmlListaCuentas();
+  }
   conectarCuentas();
 }
 
@@ -1223,7 +1355,7 @@ function htmlFilaCuenta(c) {
       + '<div class="row small num" style="font-size:11.5px"><span>Usado ' + Math.round(uso) + '% de ' + pesos(c.limite) + '</span>'
       + (c.pagoPendiente > 0.5 && c.fechaLimite ? '<span style="font-weight:' + (dias <= 7 ? '700;color:#B91C1C' : '600;color:#334155') + '">Pagar ' + pesos(c.pagoPendiente) + ' antes del ' + fmtFecha(c.fechaLimite) + '</span>' : '<span>Sin pago pendiente</span>') + '</div></div>';
   }
-  return '<button class="cta" data-cta-sel="' + esc(c.nombre) + '"><div style="display:flex;align-items:center;gap:12px;width:100%">'
+  return '<button class="cta' + (ESC() && CT.sel === c.nombre && CT.form !== 'nueva' ? ' sel' : '') + '" data-cta-sel="' + esc(c.nombre) + '"><div style="display:flex;align-items:center;gap:12px;width:100%">'
     + '<span style="width:6px;height:36px;flex:none;border-radius:3px;background:' + (COLCTA[c.tipo] || '#94A3B8') + '"></span>'
     + '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:14px;font-weight:600">' + esc(nomCta(c.nombre)) + '</span><span style="font-size:12px;color:' + subCol + '">' + esc(sub) + '</span></span>'
     + '<span class="num" style="font-size:15px;font-weight:800;color:' + (esDebe(c.tipo) ? '#B91C1C' : c.saldo < 0 ? '#B45309' : 'var(--tx)') + '">' + pesos(c.saldo) + '</span>'
@@ -1344,7 +1476,7 @@ function estadoInicial(c) {
 function conectarCuentas() {
   const k = $('cuentasCont');
   const on = (sel, fn) => k.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
-  on('[data-cta-sel]', (b) => { CT.sel = b.dataset.ctaSel; CT.tab = 'mov'; CT.err = ''; CT.vals = valsDeCuenta(CT.d.cuentas.find((x) => x.nombre === CT.sel)); pintarCuentas(); window.scrollTo(0, 0); });
+  on('[data-cta-sel]', (b) => { CT.sel = b.dataset.ctaSel; CT.form = null; CT.tab = 'mov'; CT.err = ''; CT.vals = valsDeCuenta(CT.d.cuentas.find((x) => x.nombre === CT.sel)); pintarCuentas(); if (!ESC()) window.scrollTo(0, 0); });
   on('[data-cttab]', (b) => { CT.tab = b.dataset.cttab; CT.err = ''; pintarCuentas(); });
   on('[data-ctamov]', (b) => {
     const c = CT.d.cuentas.find((x) => x.nombre === CT.sel), m = c.movs[Number(b.dataset.ctamov)];
@@ -1446,6 +1578,7 @@ function pintarPres() {
     + '<div class="tabs dos"><button data-ptab="plan" class="' + (PR.tab === 'plan' ? 'on' : '') + '">Planear ' + nomMes(PR.mesPlan) + '</button><button data-ptab="actual" class="' + (PR.tab === 'actual' ? 'on' : '') + '">' + cap(nomMes(mesClave(new Date()))) + ' (en curso)</button></div>';
   if (PR.form === 'categoria') h = htmlFormCategoria();
   else if (PR.form === 'rec' && d) h = htmlFormRecurrente(d);
+  else if (PR.form === 'aviso' && d) h = htmlFormAviso(d);
   else if (!d) h += '<div class="card sub">Cargando presupuesto…</div>';
   else h += PR.tab === 'plan' ? htmlPlan(d) : htmlActual(d);
   $('presCont').innerHTML = h;
@@ -1538,6 +1671,7 @@ function htmlPlan(d) {
   h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Compromisos (se mueven en Cuentas)</b><span class="num" style="font-weight:700">' + pesos(comp) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
     + d.detalleCompromisos.map((x) => '<div class="pfila" style="flex-direction:row;justify-content:space-between"><span style="font-size:14px;font-weight:600">' + esc(nomCta(x.cuenta)) + '</span><span class="num" style="font-weight:700;color:var(--mu)">' + pesos(x.monto) + '</span></div>').join('') + '</div></div>';
   h += htmlCargosFijos(d);
+  h += htmlAvisosPres(d);
   h += htmlListaCategorias(d);
   [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
     const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
@@ -1671,6 +1805,39 @@ function htmlFormRecurrente(d) {
       + '<div class="small" style="padding:0 6px">Si solo dejará de cobrarse un tiempo, mejor ponlo en Pausado.</div>');
 }
 
+// Avisos de pago (hoja "Avisos de pago"): pagos que se hacen a mano y no se pueden olvidar
+const CADA = [[0, 'Una sola vez'], [1, 'Cada mes'], [2, 'Cada 2 meses'], [3, 'Cada 3 meses'], [4, 'Cada 4 meses'], [6, 'Cada 6 meses'], [12, 'Cada año']];
+const txtCada = (n) => (CADA.find((x) => x[0] === Number(n)) || [0, 'Cada ' + n + ' meses'])[1];
+function htmlAvisosPres(d) {
+  const avs = d.avisos || [], act = avs.filter((a) => a.activo);
+  let h = '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Avisos de pago (te insisten hasta que pagues)</b><span>' + act.length + ' activos</span></div>'
+    + '<div class="card" style="padding:2px 14px;gap:0">'
+    + '<button class="reg" id="togAv" style="padding:12px 0"><span class="tx"><b>' + (act.length ? act.map((a) => esc(a.nombre)).slice(0, 4).join(', ') + (act.length > 4 ? '…' : '') : 'Luz, agua, renta, predial…') + '</b><span class="small">Pagos que haces a mano. Las tarjetas y deudas avisan solas.</span></span><span style="font-size:16px;color:var(--mu2)">' + (PR.verAv ? '▴' : '▾') + '</span></button>';
+  if (PR.verAv) {
+    h += avs.map((a) => { const f = a.fecha ? fechaLocal(a.fecha) : null; return '<button class="reg" data-aviso="' + esc(a.id) + '" style="' + (a.activo ? '' : 'opacity:.5') + '"><div class="fecha" style="width:44px"><b>' + (f ? f.getDate() : '—') + '</b><span>' + (f ? MESES[f.getMonth()].slice(0, 3).toUpperCase() : '') + '</span></div>'
+      + '<span class="tx"><b>' + esc(a.nombre) + '</b><span class="small">' + txtCada(a.cada) + (a.activo ? '' : ' · Pausado') + (a.palabras ? ' · reconoce: ' + esc(a.palabras) : '') + '</span></span>'
+      + '<span class="num" style="font-size:14px;font-weight:700">' + (a.monto ? '~' + pesos(a.monto) : '') + '</span></button>'; }).join('')
+      + '<button class="opc" id="btnNuevoAviso" style="height:40px;margin:8px 0 12px;border-radius:12px;font-size:13px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">+ Agregar aviso</button>';
+  }
+  return h + '</div></div>';
+}
+function htmlFormAviso() {
+  const v = PR.vals, nuevo = !v.id;
+  return '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="avVolver" aria-label="Regresar" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><h1 style="font-size:20px">' + (nuevo ? 'Nuevo aviso de pago' : 'Aviso de pago') + '</h1></div>'
+    + '<div class="card" style="padding:6px 16px;gap:0">'
+    + '<div class="campo"><label for="avNom">¿Qué hay que pagar?</label><input id="avNom" data-av="nombre" style="width:190px;text-align:left" placeholder="Ej. Luz" value="' + esc(v.nombre || '') + '"></div>'
+    + '<div class="campo"><label for="avMon">Monto aproximado</label><input id="avMon" data-av="monto" inputmode="decimal" style="width:190px" placeholder="Opcional" value="' + esc(v.monto || '') + '"></div>'
+    + '<div class="campo"><label for="avFec">Próxima fecha límite</label><input id="avFec" data-av="fecha" type="date" style="width:190px" value="' + esc(v.fecha || '') + '"></div>'
+    + '<div class="campo"><label for="avCada">Se repite</label><select id="avCada" data-av="cada" style="width:190px">' + CADA.map((o) => '<option value="' + o[0] + '"' + (Number(v.cada || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>'
+    + '<div class="campo"><label for="avPal">Palabras para reconocer el pago</label><input id="avPal" data-av="palabras" style="width:190px;text-align:left" placeholder="Ej. luz, cfe" value="' + esc(v.palabras || '') + '"></div>'
+    + (nuevo ? '' : '<div class="campo"><label>Estado</label><div class="alc"><button data-avact="1" class="' + (v.activo ? 'on' : '') + '">Activo</button><button data-avact="0" class="' + (!v.activo ? 'on' : '') + '">Pausado</button></div></div>')
+    + '</div>'
+    + '<div class="small" style="padding:0 6px;line-height:1.45">Te aviso desde unos días antes (en Inicio y por Telegram) y sigo insistiendo hasta que se pague. Se quita solo cuando registras un gasto cuya descripción tenga esas palabras (si no pones, uso el nombre), o cuando tocas "Ya lo pagué". Si se repite, pasa solo a la siguiente fecha.</div>'
+    + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
+    + '<button class="btn" id="btnGuardarAviso"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : nuevo ? 'Agregar aviso' : 'Guardar cambios') + '</button>'
+    + (nuevo ? '' : '<button class="btn peligro' + (PR.confirmaAv ? ' confirmar' : '') + '" id="btnBorrarAviso"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.confirmaAv ? 'Toca otra vez para borrarlo' : 'Borrar aviso') + '</button>');
+}
+
 // Lista de categorías para editarlas (nombre, Fija/Variable, activa)
 function htmlListaCategorias(d) {
   const cats = d.categorias, act = cats.filter((c) => c.activa), inact = cats.filter((c) => !c.activa);
@@ -1777,6 +1944,25 @@ function conectarPres() {
     PR.form = 'rec'; PR.vals = { activo: true, cat: cat.nombre, cuenta: cta.nombre }; PR.err = ''; pintarPres(); window.scrollTo(0, 0);
   };
   const rv = $('recVolver'); if (rv) rv.onclick = () => { PR.form = null; PR.err = ''; PR.confirmaRec = false; pintarPres(); };
+  // Avisos de pago
+  const ta = $('togAv'); if (ta) ta.onclick = () => { PR.verAv = !PR.verAv; pintarPres(); };
+  on('[data-aviso]', (b) => { const a = (d.avisos || []).find((x) => x.id === b.dataset.aviso); if (!a) return; PR.form = 'aviso'; PR.vals = Object.assign({}, a); PR.err = ''; PR.confirmaAv = false; pintarPres(); window.scrollTo(0, 0); });
+  const na = $('btnNuevoAviso'); if (na) na.onclick = () => { PR.form = 'aviso'; PR.vals = { activo: true, cada: 1 }; PR.err = ''; pintarPres(); window.scrollTo(0, 0); };
+  const av = $('avVolver'); if (av) av.onclick = () => { PR.form = null; PR.err = ''; PR.confirmaAv = false; pintarPres(); };
+  k.querySelectorAll('[data-av]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.av] = i.value; }));
+  on('[data-avact]', (b) => { PR.vals.activo = b.dataset.avact === '1'; pintarPres(); });
+  const guardarAv = async (datos, msg) => {
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try { await enviar('guardarAviso', { aviso: datos }); PR.guardando = false; PR.form = null; PR.confirmaAv = false; PR.verAv = true; await recargar(); toast(msg); }
+    catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
+  const ga = $('btnGuardarAviso'); if (ga) ga.onclick = () => {
+    const v = PR.vals;
+    if (!String(v.nombre || '').trim()) { PR.err = 'Falta qué hay que pagar'; pintarPres(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.fecha || ''))) { PR.err = 'Falta la fecha límite'; pintarPres(); return; }
+    guardarAv({ id: v.id || '', nombre: String(v.nombre).trim(), monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, cada: Number(v.cada || 0), palabras: String(v.palabras || '').trim(), activo: v.activo !== false }, v.id ? 'Aviso guardado ✓' : 'Aviso agregado ✓');
+  };
+  const ba = $('btnBorrarAviso'); if (ba) ba.onclick = () => { if (!PR.confirmaAv) { PR.confirmaAv = true; pintarPres(); return; } guardarAv({ id: PR.vals.id, borrar: true }, 'Aviso borrado'); };
   k.querySelectorAll('[data-rv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.rv] = i.value; }));
   const rDia = $('rDia'); if (rDia && !PR.vals.id) rDia.addEventListener('change', () => pintarPres());
   on('[data-ract]', (b) => { PR.vals.activo = b.dataset.ract === '1'; pintarPres(); });
@@ -1891,7 +2077,52 @@ function pintarMedicion() {
         + '<div class="small">' + new Date(x.cuando).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (x.cache ? 'respuesta guardada (sin leer el Sheet)' : 'Sheet ' + seg(x.puente) + (hojas ? ' · ' + hojas : '')) + '</div></div>';
     }).join('');
 }
+// Avisos por Telegram (en Ajustes)
+const TG = { d: null, codigo: null, err: '' };
+async function cargarTelegram() {
+  const box = $('tgBox');
+  if (!ajustes().clave) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  if (!TG.d) box.innerHTML = '<b style="font-size:14px">Avisos por Telegram</b><div class="small">Cargando…</div>';
+  try { TG.d = (await llamar('avisos', {}, true)).telegram; TG.err = ''; } catch (e) { TG.err = e.message; }
+  pintarTelegram();
+}
+function pintarTelegram() {
+  const box = $('tgBox'), t = TG.d;
+  let h = '<b style="font-size:14px">Avisos por Telegram</b>';
+  if (TG.err) h += '<div class="err">' + esc(TG.err) + '</div>';
+  if (!t) { box.innerHTML = h; return; }
+  if (!t.configurado) {
+    h += '<div class="small" style="line-height:1.45">Todavía no está conectado el bot. En Apps Script: pon la propiedad <b>TELEGRAM_TOKEN</b> y ejecuta <b>activarTelegram</b> una vez.</div>';
+  } else {
+    h += '<div class="small">Bot @' + esc(t.bot) + ' · ' + (t.chats.length ? 'Les llega a: ' + t.chats.map(esc).join(', ') : 'Todavía nadie lo ha vinculado') + '</div>';
+    if (t.chats.length) h += '<div class="chips">' + t.chats.map((c) => '<button class="opc" data-tgquitar="' + esc(c) + '">' + esc(c) + ' ✕</button>').join('') + '</div>';
+    if (TG.codigo) {
+      h += '<div class="nota" style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><span>Abre el bot desde este link (o mándale este código). Vale 10 minutos:</span><b class="num" style="font-size:26px;letter-spacing:.12em">' + esc(TG.codigo.codigo) + '</b>'
+        + (TG.codigo.bot ? '<a class="btn" style="height:42px;padding:0 16px;display:flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="https://t.me/' + encodeURIComponent(TG.codigo.bot) + '?start=' + encodeURIComponent(TG.codigo.codigo) + '">Abrir Telegram</a>' : '') + '</div>';
+    }
+    h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="btnTgVincular" style="height:42px;padding:0 14px;font-size:13.5px">Vincular mi Telegram</button>'
+      + (t.chats.length ? '<button class="btn sec" id="btnTgPrueba" style="height:42px;padding:0 14px;font-size:13.5px">Mandar prueba</button>' : '') + '</div>';
+  }
+  box.innerHTML = h;
+  const v = $('btnTgVincular'); if (v) v.onclick = async () => {
+    v.disabled = true;
+    try { TG.codigo = await enviar('telegramCodigo', { quien: quien() }); TG.err = ''; } catch (e) { TG.err = e.message; }
+    pintarTelegram();
+    setTimeout(() => { TG.codigo = null; cargarTelegram(); }, 600000);
+  };
+  const pr = $('btnTgPrueba'); if (pr) pr.onclick = async () => {
+    pr.disabled = true;
+    try { const r = await enviar('telegramPrueba', {}); toast('Mandé ' + r.enviados + ' mensaje' + (r.enviados > 1 ? 's' : '') + ' de prueba ✓'); } catch (e) { toast('No se pudo: ' + e.message); }
+    pr.disabled = false;
+  };
+  box.querySelectorAll('[data-tgquitar]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = '¿Quitar a ' + b.dataset.tgquitar + '?'; return; }
+    try { await enviar('telegramQuitar', { nombre: b.dataset.tgquitar }); toast('Listo, ya no le llegan avisos'); TG.d = null; cargarTelegram(); } catch (e) { toast('No se pudo: ' + e.message); }
+  });
+}
 $('btnAjustes').onclick = () => {
+  cargarTelegram();
   pintarMedicion();
   pintarQuien();
   $('url').value = ajustes().url;
@@ -1923,6 +2154,13 @@ document.addEventListener('visibilitychange', () => {
   if (vistaActual === 'lista') cargarLista();
   if (vistaActual === 'cuentas' && !CT.form) cargarCuentas();
   if (vistaActual === 'presupuesto' && !Object.keys(PR.cambios).length && !PR.form) cargarPresupuesto();
+});
+
+// Al pasar de pantalla angosta a ancha (o al revés) se vuelve a dibujar lo que se está viendo
+window.matchMedia('(min-width: 1024px)').addEventListener('change', () => {
+  if (!ESC() && document.body.classList.contains('conPanel')) { document.body.classList.remove('conPanel'); $('registrar').classList.remove('panel'); PRINCIPALES.forEach((v) => $(v).classList.add('hidden')); $('nav').classList.add('hidden'); vistaActual = 'registrar'; }
+  if (vistaActual === 'lista') pintarLista();
+  else if (vistaActual === 'cuentas') pintarCuentas();
 });
 
 // ---------- Arranque ----------
