@@ -219,8 +219,12 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('sh
 // ---------- Conexión con el puente ----------
 const ajustes = () => ({ url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' });
 // Pastilla "Actualizando…" mientras haya algo cargando
-let enVuelo = 0;
-function vuelo(d) { enVuelo = Math.max(0, enVuelo + d); $('actualizando').classList.toggle('show', enVuelo > 0); }
+let enVuelo = 0, subiendo = 0;
+function vuelo(d) { enVuelo = Math.max(0, enVuelo + d); pintarPastilla(); }
+function pintarPastilla() {
+  $('actualizando').lastChild.textContent = subiendo > 0 ? 'Guardando…' : 'Actualizando…';
+  $('actualizando').classList.toggle('show', enVuelo > 0 || subiendo > 0);
+}
 // Error de red (sin señal o el puente no contestó bien): esos se pueden reintentar
 function errorRed(e) { const x = new Error('Sin conexión'); x.red = true; x.causa = e; return x; }
 function anotarMedicion(accion, t0, j) {
@@ -230,16 +234,16 @@ function anotarMedicion(accion, t0, j) {
     localStorage.setItem('mediciones', JSON.stringify(m.slice(0, 15)));
   } catch (e) {}
 }
-async function llamar(accion, extra) {
+async function llamar(accion, extra, silencioso) {
   const { url, clave } = ajustes();
   const mas = Object.entries(extra || {}).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('');
   const t0 = Date.now();
-  vuelo(1);
+  if (!silencioso) vuelo(1);
   let j;
   try {
     const r = await fetch(url + '?accion=' + encodeURIComponent(accion) + '&clave=' + encodeURIComponent(clave) + mas);
     j = await r.json();
-  } catch (e) { throw errorRed(e); } finally { vuelo(-1); }
+  } catch (e) { throw errorRed(e); } finally { if (!silencioso) vuelo(-1); }
   if (!j.ok) throw new Error(j.error || 'Error desconocido');
   anotarMedicion(accion, t0, j);
   return j.data;
@@ -263,7 +267,7 @@ const ponerCola = (c) => localStorage.setItem('cola', JSON.stringify(c));
 let subiendoCola = false;
 async function subirCola(avisar) {
   if (subiendoCola || !cola().length || !ajustes().clave) return;
-  subiendoCola = true;
+  subiendoCola = true; subiendo++; pintarPastilla();
   let subidos = 0, fallo = null;
   try {
     for (const x of cola()) {
@@ -275,18 +279,26 @@ async function subirCola(avisar) {
         if (e.red) { fallo = 'red'; break; }
         // El puente lo rechazó (por ejemplo, una cuenta que ya no existe): se queda con el error para que lo veas
         ponerCola(cola().map((y) => (y.registro.idPeticion === x.registro.idPeticion ? Object.assign({}, y, { error: e.message }) : y)));
+        toast('⚠️ No se pudo guardar "' + x.registro.descripcion + '": ' + e.message);
       }
     }
-  } finally { subiendoCola = false; }
+  } finally { subiendoCola = false; subiendo--; pintarPastilla(); }
   if (subidos) {
-    toast('Se subieron ' + subidos + ' registro' + (subidos > 1 ? 's' : '') + ' que estaban en el celular ✓');
-    Object.keys(localStorage).filter((x) => x.startsWith('reg_') || x.startsWith('pres_')).forEach((x) => localStorage.removeItem(x));
-    if (vistaActual === 'inicio') cargarInicio(true);
+    // Lo recién subido ya está en el Sheet: se actualiza la pantalla actual y lo demás en segundo plano
+    refrescarVista();
+    precargarTodo(true);
   } else if (avisar && fallo) toast('Sigue sin conexión. Se suben solos cuando regrese la señal.');
   if (vistaActual === 'inicio') pintarCola();
 }
+function refrescarVista() {
+  if (vistaActual === 'inicio') cargarInicio(true);
+  else if (vistaActual === 'lista') cargarLista();
+  else if (vistaActual === 'cuentas' && !CT.form) cargarCuentas();
+  else if (vistaActual === 'presupuesto' && !PR.form) cargarPresupuesto();
+}
 function pintarCola() {
-  const c = cola(), box = $('colaBox');
+  // Solo se avisa de lo que lleva rato sin subir (o tiene error); lo recién guardado se sube solo
+  const c = cola().filter((x) => x.error || Date.now() - (x.cuando || 0) > 45000 || !navigator.onLine), box = $('colaBox');
   if (!box) return;
   if (!c.length) { box.innerHTML = ''; box.classList.add('hidden'); return; }
   const conError = c.filter((x) => x.error);
@@ -313,18 +325,26 @@ function mostrar(vista) {
 // ---------- Pantalla de Inicio ----------
 const INI = { mes: null, meses: [] }; // mes = null: el mes en curso
 const claveInicio = () => (INI.mes ? 'inicio_' + INI.mes : 'ultimoInicio');
-// Las listas para registrar se piden en segundo plano, así "+" abre al instante
-let ultimaPrecarga = 0;
-async function precargarListas() {
-  if (Date.now() - ultimaPrecarga < 120000) return;
-  ultimaPrecarga = Date.now();
+// Precarga en segundo plano: listas para registrar, Gastos del mes, Cuentas y Presupuesto.
+// Así "+" y las pestañas abren al instante con datos recientes.
+let ultimaPrecarga = 0, precargando = false;
+async function precargarTodo(forzar) {
+  if (precargando || (!forzar && Date.now() - ultimaPrecarga < 120000)) return;
+  precargando = true; ultimaPrecarga = Date.now();
+  const mesHoy = mesClave(new Date()), mesPlan = PR.mesPlan || mesSig();
+  const tareas = [
+    ['listas', {}, (d) => { L = d; localStorage.setItem('ultimasListas', JSON.stringify(d)); localStorage.setItem('personas', JSON.stringify(d.personas)); }],
+    ['registros', { mes: mesHoy }, (d) => { localStorage.setItem('reg_' + mesHoy, JSON.stringify(d)); if (LST.mes === mesHoy && vistaActual !== 'lista') LST.d = d; }],
+    ['cuentas', {}, (d) => { localStorage.setItem('ultimasCuentas', JSON.stringify(d)); if (vistaActual !== 'cuentas') CT.d = d; }],
+    ['presupuesto', { mes: mesPlan }, (d) => { localStorage.setItem('pres_' + mesPlan, JSON.stringify(d)); if (vistaActual !== 'presupuesto') PR.d[mesPlan] = d; }]
+  ];
   try {
-    const nuevas = await llamar('listas');
-    L = nuevas;
-    localStorage.setItem('ultimasListas', JSON.stringify(L));
-    localStorage.setItem('personas', JSON.stringify(L.personas));
-  } catch (e) {}
+    for (const [accion, extra, guardar] of tareas) {
+      try { guardar(await llamar(accion, extra, true)); } catch (e) { if (e.red) break; }
+    }
+  } finally { precargando = false; }
 }
+const precargarListas = () => precargarTodo(false);
 async function cargarInicio(fresco) {
   $('errInicio').classList.add('hidden');
   pintarCola();
@@ -449,16 +469,19 @@ function pintarInicio(d) {
       + '<div class="grid2"><div class="nota" style="display:flex;flex-direction:column;gap:2px"><span class="small">Por pagar en total</span><b class="num" style="font-size:18px">' + pesos(m.pendiente) + '</b></div>'
       + '<div class="nota" style="display:flex;flex-direction:column;gap:2px"><span class="small">Mensualidad ' + sig + '</span><b class="num" style="font-size:18px">' + pesos(m.mensualSiguiente) + '</b></div></div>'
       + (m.terminanSiguiente ? '<div class="nota" style="background:#F0FDF4;color:#14532D">En ' + sig + ' terminan ' + m.terminanSiguiente + '. Desde ' + des + ' quedan <b class="num">' + pesos(m.mensualDespues) + '</b> al mes.</div>' : '');
-    m.lista.slice(0, 3).forEach((x) => {
+    const filaMsi = (x) => {
       const fin = fechaLocal(x.termina);
-      h += '<div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--ln)"><div class="row" style="font-size:13.5px"><span style="font-weight:600">' + esc(x.desc) + '</span><span class="num" style="font-weight:700">' + pesos(x.cuota) + '/mes</span></div>'
+      return '<div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--ln)"><div class="row" style="font-size:13.5px"><span style="font-weight:600">' + esc(x.desc) + '</span><span class="num" style="font-weight:700">' + pesos(x.cuota) + '/mes</span></div>'
         + '<div class="bar" style="height:5px"><div style="width:' + (x.k / x.n * 100) + '%;background:var(--ac)"></div></div>'
         + '<div class="row small num"><span>' + x.k + ' de ' + x.n + ' · ' + esc(x.cuenta) + '</span><span' + (x.k + 1 === x.n ? ' style="color:#15803D;font-weight:600">Termina en ' + MESES[fin.getMonth()] : '>Faltan ' + pesos(x.pendiente)) + '</span></div></div>';
-    });
+    };
+    h += m.lista.slice(0, 3).map(filaMsi).join('');
     if (m.lista.length > 3) {
       const resto = m.lista.slice(3);
-      h += '<div class="row" style="font-size:13px;color:var(--mu);padding-top:6px;border-top:1px solid var(--ln)"><span>+ ' + resto.length + ' más</span><span class="num">' + pesos(resto.reduce((t, x) => t + x.cuota, 0)) + '/mes</span></div>'
-        + '<div class="small">' + resto.map((x) => esc(x.desc)).join(', ') + '</div>';
+      if (INI.verMsi) h += resto.map(filaMsi).join('');
+      h += '<button id="togMsi" class="row" style="width:100%;border:none;background:none;font:inherit;font-size:13px;color:var(--ac);font-weight:700;padding:8px 0 0;border-top:1px solid var(--ln);cursor:pointer">'
+        + (INI.verMsi ? '<span>Ver menos ▴</span><span></span>' : '<span>+ ' + resto.length + ' más ▾</span><span class="num" style="color:var(--mu)">' + pesos(resto.reduce((t, x) => t + x.cuota, 0)) + '/mes</span>') + '</button>';
+      if (!INI.verMsi) h += '<div class="small">' + resto.map((x) => esc(x.desc)).join(', ') + '</div>';
     }
     h += '</div>';
   }
@@ -490,6 +513,7 @@ function pintarInicio(d) {
 
   $('contenido').innerHTML = h;
   $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+  const tm = $('togMsi'); if (tm) tm.onclick = () => { INI.verMsi = !INI.verMsi; const g = localStorage.getItem(claveInicio()); if (g) { const y = window.scrollY; pintarInicio(JSON.parse(g)); window.scrollTo(0, y); } };
   const pc = $('btnProgCargos');
   if (pc) pc.onclick = async () => {
     pc.disabled = true; pc.textContent = 'Registrando…';
@@ -890,6 +914,14 @@ async function guardarRegistro() {
   if (R.tipo === 'Movimiento') { registro.origen = R.origen; registro.destino = R.destino; }
   else { registro.categoria = R.cat; registro.cuenta = R.cta; if (R.tipo === 'Gasto') registro.meses = R.meses; }
   if (R.editId) registro.id = R.editId;
+  if (!R.editId) {
+    // Guardar al instante: se queda en el celular y se sube en segundo plano (sin duplicarse)
+    ponerCola(cola().filter((x) => x.registro.idPeticion !== registro.idPeticion).concat([{ registro: registro, cuando: Date.now() }]));
+    toast(R.tipo + ' guardado ✓');
+    volverDeRegistrar(false);
+    subirCola(false);
+    return;
+  }
   try {
     await enviar(R.editId ? 'editar' : 'guardar', { registro: registro });
     toast(R.tipo + (R.editId ? ' actualizado ✓' : ' guardado ✓'));
@@ -1257,7 +1289,8 @@ function htmlCamposCuenta(c, nueva) {
       return '<div class="campo"><label for="' + id + '">' + k + '</label><select id="' + id + '" data-campo="' + k + '"' + (k === 'Tipo' && !nueva ? ' disabled' : '') + '>' + ops.map((o) => '<option' + (String(v[k] || '') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>';
     }
     const esTexto = k === 'Nombre';
-    return '<div class="campo"><label for="' + id + '">' + k + '</label><input id="' + id + '" data-campo="' + k + '" ' + (esTexto ? 'style="width:190px;text-align:left"' : 'inputmode="decimal"') + (k === 'Nombre' && !nueva ? ' readonly' : '') + ' value="' + esc(v[k] == null ? '' : v[k]) + '"></div>';
+    const etiqueta = k === 'Pagos restantes' ? 'Pagos que faltaban al inicio' : k;
+    return '<div class="campo"><label for="' + id + '">' + etiqueta + '</label><input id="' + id + '" data-campo="' + k + '" ' + (esTexto ? 'style="width:190px;text-align:left"' : 'inputmode="decimal"') + (k === 'Nombre' && !nueva ? ' readonly' : '') + ' value="' + esc(v[k] == null ? '' : v[k]) + '"></div>';
   };
   let h = '<div class="card" style="padding:6px 16px;gap:0">' + (nueva ? campo('Nombre') + campo('Tipo') : '') + camposPorTipo(tipo).map(campo).join('') + '</div>'
     + '<div class="small" style="padding:0 6px;line-height:1.45">' + (NOTAS_TIPO[tipo] || '') + (nueva ? '' : ' El nombre y el tipo no se cambian porque los registros ya guardados los usan.') + '</div>';
@@ -1285,7 +1318,7 @@ function htmlFormCuenta() {
 
 function valsDeCuenta(c) {
   return { 'Nombre': c.nombre, 'Tipo': c.tipo, 'Activa': c.activa ? 'Sí' : 'No', 'Saldo inicial': c.saldoInicial, 'Límite de crédito': c.limite, 'Día de corte': c.corte,
-    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosRestantes, 'Ahorro mensual': c.ahorroMensual };
+    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosInicio, 'Ahorro mensual': c.ahorroMensual };
 }
 
 function estadoInicial(c) {
@@ -1380,9 +1413,9 @@ async function cargarPresupuesto() {
   if (PR.d[mes]) pintarPres(); else $('presCont').innerHTML = '<div class="card sub">Cargando presupuesto…</div>';
   $('presCont').classList.add('cargando');
   try {
-    const d = await llamar('presupuesto', { mes: mes });
+    const [d, reg] = await Promise.all([llamar('presupuesto', { mes: mes }), PR.tab === 'actual' ? llamar('registros', { mes: mes }).catch(() => null) : Promise.resolve(null)]);
     PR.d[mes] = d; localStorage.setItem('pres_' + mes, JSON.stringify(d));
-    if (PR.tab === 'actual') { try { PR.reg = await llamar('registros', { mes: mes }); } catch (e) {} }
+    if (reg) PR.reg = reg;
     pintarPres();
   } catch (e) {
     $('errPres').textContent = 'No se pudo actualizar: ' + e.message; $('errPres').classList.remove('hidden');
