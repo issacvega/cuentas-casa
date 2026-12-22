@@ -2078,20 +2078,39 @@ function pintarMedicion() {
     }).join('');
 }
 // Avisos por Telegram (en Ajustes)
-const TG = { d: null, codigo: null, err: '' };
+const TG = { d: null, codigo: null, err: '', conf: null, edit: null, guardando: false };
 async function cargarTelegram() {
   const box = $('tgBox');
   if (!ajustes().clave) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   if (!TG.d) box.innerHTML = '<b style="font-size:14px">Avisos por Telegram</b><div class="small">Cargando…</div>';
-  try { TG.d = (await llamar('avisos', {}, true)).telegram; TG.err = ''; } catch (e) { TG.err = e.message; }
+  try { const r = await llamar('avisos', { fresco: 1 }, true); TG.d = r.telegram; TG.conf = r.conf || null; TG.cadaHora = !!r.cadaHora; TG.edit = TG.conf ? JSON.parse(JSON.stringify(TG.conf)) : null; TG.err = ''; } catch (e) { TG.err = e.message; }
   pintarTelegram();
+}
+// "Cuándo avisar": días antes, horas y cuántas veces al día
+function htmlCuandoAvisar() {
+  const e = TG.edit; if (!e) return '';
+  const cambio = JSON.stringify(e) !== JSON.stringify(TG.conf);
+  const modo = (campo) => '<div class="alc"><button data-tgmodo="' + campo + '" data-v="todas" class="' + (e[campo] === 'todas' ? 'on' : '') + '">En cada hora</button><button data-tgmodo="' + campo + '" data-v="primera" class="' + (e[campo] === 'primera' ? 'on' : '') + '">Una vez al día</button></div>';
+  const horas = []; for (let x = 6; x <= 23; x++) horas.push(x);
+  return '<div style="display:flex;flex-direction:column;gap:2px;background:#F8FAFC;border-radius:14px;padding:10px 12px">'
+    + '<b style="font-size:13.5px">Cuándo avisar</b>'
+    + '<div class="campo"><label>Avisar desde</label><div class="step"><button data-tgdias="-1" aria-label="Menos días">−</button><input class="num" value="' + e.dias + ' día' + (e.dias === 1 ? '' : 's') + ' antes" readonly style="width:110px" aria-label="Días antes"><button data-tgdias="1" aria-label="Más días">+</button></div></div>'
+    + '<div style="display:flex;flex-direction:column;gap:6px;padding:8px 0;border-top:1px solid var(--ln)"><label style="font-weight:500">Horas de aviso (Telegram)</label><div class="chips">'
+    + horas.map((x) => '<button class="opc' + (e.horas.includes(x) ? ' on' : '') + '" data-tghora="' + x + '" style="height:32px;padding:0 9px;font-size:12px">' + x + ':00</button>').join('') + '</div></div>'
+    + '<div class="campo"><label>Pagos por vencer</label>' + modo('porVencer') + '</div>'
+    + '<div class="campo"><label>Pagos vencidos</label>' + modo('vencidos') + '</div>'
+    + '<div class="small" style="line-height:1.45;padding-top:4px">' + (e.horas.length > 1 ? '"Una vez al día" avisa solo a las ' + e.horas[0] + ':00.' : 'Con una sola hora, avisa una vez al día.') + ' El recuadro de Inicio sale desde ' + e.dias + ' día' + (e.dias === 1 ? '' : 's') + ' antes.</div>'
+    + (TG.d && TG.d.configurado && !TG.cadaHora ? '<div class="small" style="color:#B45309;line-height:1.45">Para que las horas se apliquen, en Apps Script vuelve a ejecutar <b>activarTelegram</b> una vez.</div>' : '')
+    + (cambio ? '<button class="btn" id="btnTgConf" style="height:42px;margin-top:6px;font-size:13.5px"' + (TG.guardando ? ' disabled' : '') + '>' + (TG.guardando ? 'Guardando…' : 'Guardar') + '</button>' : '')
+    + '</div>';
 }
 function pintarTelegram() {
   const box = $('tgBox'), t = TG.d;
-  let h = '<b style="font-size:14px">Avisos por Telegram</b>';
+  let h = '<b style="font-size:14px">Avisos de pago</b>';
   if (TG.err) h += '<div class="err">' + esc(TG.err) + '</div>';
   if (!t) { box.innerHTML = h; return; }
+  h += htmlCuandoAvisar() + '<b style="font-size:13.5px;padding-top:4px">Telegram</b>';
   if (!t.configurado) {
     h += '<div class="small" style="line-height:1.45">Todavía no está conectado el bot. En Apps Script: pon la propiedad <b>TELEGRAM_TOKEN</b> y ejecuta <b>activarTelegram</b> una vez.</div>';
   } else {
@@ -2105,6 +2124,20 @@ function pintarTelegram() {
       + (t.chats.length ? '<button class="btn sec" id="btnTgPrueba" style="height:42px;padding:0 14px;font-size:13.5px">Mandar prueba</button>' : '') + '</div>';
   }
   box.innerHTML = h;
+  box.querySelectorAll('[data-tgdias]').forEach((b) => b.onclick = () => { TG.edit.dias = Math.max(0, Math.min(15, TG.edit.dias + Number(b.dataset.tgdias))); pintarTelegram(); });
+  box.querySelectorAll('[data-tghora]').forEach((b) => b.onclick = () => {
+    const x = Number(b.dataset.tghora), hs = TG.edit.horas;
+    if (hs.includes(x)) { if (hs.length === 1) { toast('Deja al menos una hora'); return; } TG.edit.horas = hs.filter((y) => y !== x); }
+    else { if (hs.length >= 6) { toast('Máximo 6 horas'); return; } TG.edit.horas = hs.concat([x]).sort((a, b) => a - b); }
+    pintarTelegram();
+  });
+  box.querySelectorAll('[data-tgmodo]').forEach((b) => b.onclick = () => { TG.edit[b.dataset.tgmodo] = b.dataset.v; pintarTelegram(); });
+  const gc = $('btnTgConf'); if (gc) gc.onclick = async () => {
+    TG.guardando = true; pintarTelegram();
+    try { TG.conf = await enviar('guardarConfAvisos', { conf: TG.edit }); TG.edit = JSON.parse(JSON.stringify(TG.conf)); toast('Listo, así te voy a avisar ✓'); localStorage.removeItem('ultimoInicio'); }
+    catch (e) { toast('No se guardó: ' + e.message); }
+    TG.guardando = false; pintarTelegram();
+  };
   const v = $('btnTgVincular'); if (v) v.onclick = async () => {
     v.disabled = true;
     try { TG.codigo = await enviar('telegramCodigo', { quien: quien() }); TG.err = ''; } catch (e) { TG.err = e.message; }
