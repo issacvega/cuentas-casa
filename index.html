@@ -101,9 +101,11 @@
   .alc button.on { border: 2px solid var(--ac); background: #EEF2FF; color: #3730A3; }
   .sug { border-radius: 14px; padding: 12px; display: flex; gap: 10px; align-items: center; }
   .sug button { flex: none; height: 36px; padding: 0 12px; border-radius: 10px; border: none; font: 700 12.5px Inter, sans-serif; color: #FFF; cursor: pointer; }
-  .cargando { opacity: 0.92; transition: opacity .2s; }
+  .cargando { }
   #actualizando { position: fixed; top: 10px; left: 50%; transform: translateX(-50%) translateY(-60px); background: #1E1B4B; color: #FFF; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; z-index: 60; transition: transform .2s; pointer-events: none; display: flex; gap: 6px; align-items: center; }
   #actualizando.show { transform: translateX(-50%) translateY(0); }
+  #sincro { position: fixed; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #A5B4FC; opacity: 0; transition: opacity .3s; z-index: 60; pointer-events: none; }
+  #sincro.show { opacity: .9; }
   #actualizando i { width: 8px; height: 8px; border-radius: 50%; background: #A5B4FC; animation: lat 1s infinite; }
   @keyframes lat { 50% { opacity: .3; } }
   @keyframes gira { to { transform: rotate(360deg); } }
@@ -195,7 +197,8 @@
   <button data-fase="5"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Presupuesto</button>
 </nav>
 <div class="toast" id="toast"></div>
-<div id="actualizando"><i></i>Actualizando…</div>
+<div id="actualizando"><i></i>Guardando…</div>
+<div id="sincro" aria-hidden="true"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -219,11 +222,14 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('sh
 // ---------- Conexión con el puente ----------
 const ajustes = () => ({ url: localStorage.getItem('puenteUrl') || '', clave: localStorage.getItem('puenteClave') || '' });
 // Pastilla "Actualizando…" mientras haya algo cargando
-let enVuelo = 0, subiendo = 0;
+// Lo que pasa en segundo plano solo enciende un puntito discreto en la esquina.
+// La pastilla aparece únicamente si guardar tarda más de lo normal.
+let enVuelo = 0, subiendo = 0, guardadoLento = false;
 function vuelo(d) { enVuelo = Math.max(0, enVuelo + d); pintarPastilla(); }
 function pintarPastilla() {
-  $('actualizando').lastChild.textContent = subiendo > 0 ? 'Guardando…' : 'Actualizando…';
-  $('actualizando').classList.toggle('show', enVuelo > 0 || subiendo > 0);
+  $('sincro').classList.toggle('show', enVuelo > 0 || subiendo > 0);
+  $('actualizando').lastChild.textContent = 'Guardando… está tardando más de lo normal';
+  $('actualizando').classList.toggle('show', subiendo > 0 && guardadoLento);
 }
 // Error de red (sin señal o el puente no contestó bien): esos se pueden reintentar
 function errorRed(e) { const x = new Error('Sin conexión'); x.red = true; x.causa = e; return x; }
@@ -267,7 +273,8 @@ const ponerCola = (c) => localStorage.setItem('cola', JSON.stringify(c));
 let subiendoCola = false;
 async function subirCola(avisar) {
   if (subiendoCola || !cola().length || !ajustes().clave) return;
-  subiendoCola = true; subiendo++; pintarPastilla();
+  subiendoCola = true; subiendo++; guardadoLento = false; pintarPastilla();
+  const relojLento = setTimeout(() => { guardadoLento = true; pintarPastilla(); }, 5000);
   let subidos = 0, fallo = null;
   try {
     for (const x of cola()) {
@@ -282,7 +289,7 @@ async function subirCola(avisar) {
         toast('⚠️ No se pudo guardar "' + x.registro.descripcion + '": ' + e.message);
       }
     }
-  } finally { subiendoCola = false; subiendo--; pintarPastilla(); }
+  } finally { clearTimeout(relojLento); subiendoCola = false; subiendo--; guardadoLento = false; pintarPastilla(); }
   if (subidos) {
     // Lo recién subido ya está en el Sheet: se actualiza la pantalla actual y lo demás en segundo plano
     refrescarVista();
