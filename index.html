@@ -1573,7 +1573,8 @@ function htmlMetas(d) {
     const dias = Math.round((fechaLocal(m.fecha) - fechaLocal(d.hoy)) / 86400000);
     h += '<div style="border:1px solid #E2E8F0;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="row"><div style="display:flex;flex-direction:column;gap:1px"><b style="font-size:14px">' + esc(m.nombre) + '</b><span class="small">' + (dias >= 0 ? 'Faltan ' + dias + ' días · ' : '') + fmtFecha(m.fecha) + ' · sale de ' + esc(corto(m.categoria)) + '</span></div><b class="num" style="color:#15803D">' + Math.round(p) + '%</b></div>'
       + '<div class="bar"><div style="width:' + p + '%;background:#16A34A"></div></div><div class="row small num"><span>Asignado ' + pesos(asign) + '</span><span>Meta ' + pesos(m.monto) + '</span></div>'
-      + '<button class="opc" data-delmeta="' + esc(m.id) + '" style="height:30px;align-self:flex-end;padding:0 10px;border-radius:9px;font-size:12px;color:#B91C1C;border-color:#FECACA">' + (PR.confirmaMeta === m.id ? 'Toca otra vez para borrar' : 'Borrar meta') + '</button></div>';
+      + '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="opc" data-editmeta="' + esc(m.id) + '" style="height:30px;padding:0 10px;border-radius:9px;font-size:12px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">Editar</button>'
+      + '<button class="opc" data-delmeta="' + esc(m.id) + '" style="height:30px;align-self:flex-end;padding:0 10px;border-radius:9px;font-size:12px;color:#B91C1C;border-color:#FECACA">' + (PR.confirmaMeta === m.id ? 'Toca otra vez para borrar' : 'Borrar meta') + '</button></div></div>';
   });
   if (PR.form === 'meta') {
     const v = PR.vals, cats = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto');
@@ -1584,7 +1585,7 @@ function htmlMetas(d) {
       + '<label for="mCat">¿De qué categoría sale el dinero?</label><select id="mCat" data-mv="categoria" style="height:46px;border:1px solid #CBD5E1;border-radius:12px;padding:0 10px;font:500 15px Inter,sans-serif">'
       + cats.map((c) => '<option' + (v.categoria === c.nombre ? ' selected' : '') + ' value="' + esc(c.nombre) + '">' + esc(corto(c.nombre)) + '</option>').join('') + '</select>'
       + '<div class="small" style="line-height:1.4">Lo que le asignes cada mes a esa categoría cuenta para la meta. Cuando pase la fecha, la meta se cierra sola y deja de salir en sugerencias.</div>'
-      + '<button class="btn" id="btnCrearMeta" style="height:44px"' + (PR.guardando ? ' disabled' : '') + '>Crear meta</button></div>';
+      + '<button class="btn" id="btnCrearMeta" style="height:44px"' + (PR.guardando ? ' disabled' : '') + '>' + (v.id ? 'Guardar cambios' : 'Crear meta') + '</button></div>';
   }
   return h + '</div>';
 }
@@ -1819,11 +1820,18 @@ function conectarPres() {
   });
   const cm = $('btnCrearMeta');
   if (cm) cm.onclick = async () => {
-    const v = PR.vals; const meta = { nombre: v.nombre, monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, categoria: v.categoria };
+    const v = PR.vals; const meta = { id: v.id || '', nombre: v.nombre, monto: String(v.monto || '').replace(/[$,\s]/g, ''), fecha: v.fecha, categoria: v.categoria };
     PR.guardando = true; PR.err = ''; pintarPres();
-    try { await enviar('guardarMeta', { meta: meta }); toast('Meta creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
+    try { await enviar('guardarMeta', { meta: meta }); toast(v.id ? 'Meta guardada ✓' : 'Meta creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
     catch (e) { PR.guardando = false; PR.err = 'NO se guardó la meta: ' + e.message; pintarPres(); }
   };
+  on('[data-editmeta]', (b) => {
+    const m = d.metas.find((x) => x.id === b.dataset.editmeta); if (!m) return;
+    PR.form = 'meta'; PR.err = '';
+    PR.vals = { id: m.id, nombre: m.nombre, monto: m.monto, fecha: String(m.fecha || '').slice(0, 10), categoria: m.categoria };
+    pintarPres();
+    const f = $('mNombre'); if (f) f.scrollIntoView({ block: 'center' });
+  });
   on('[data-delmeta]', async (b) => {
     if (PR.confirmaMeta !== b.dataset.delmeta) { PR.confirmaMeta = b.dataset.delmeta; pintarPres(); return; }
     PR.confirmaMeta = null; PR.guardando = true; pintarPres();
