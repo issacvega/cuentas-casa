@@ -162,7 +162,12 @@
 <main>
   <!-- Configuración (primera vez) -->
   <section id="config" class="card hidden">
-    <h1>Cuentas Casa</h1>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="iconbtn hidden" id="cfgVolver" aria-label="Regresar al inicio" style="border:none;margin-left:-8px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>Cuentas Casa</h1>
+    </div>
     <div class="sub">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
     <label for="url">URL del puente (termina en /exec)</label>
     <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
@@ -378,6 +383,7 @@ function mostrar(vista) {
   if (vista === 'registrar' && ESC() && PRINCIPALES.includes(vistaActual)) {
     $('registrar').classList.remove('hidden'); $('registrar').classList.add('panel'); $('registrar').scrollTop = 0;
     document.body.classList.add('conPanel');
+    armarAtras();
     return;
   }
   const cerrandoPanel = document.body.classList.contains('conPanel') && vista === vistaActual;
@@ -387,6 +393,8 @@ function mostrar(vista) {
   document.querySelectorAll('nav button[data-fase]').forEach((b) => b.classList.toggle('on', (b.dataset.fase === '0' && vista === 'inicio') || (b.dataset.fase === '3' && vista === 'lista') || (b.dataset.fase === '4' && vista === 'cuentas') || (b.dataset.fase === '5' && vista === 'presupuesto')));
   vistaActual = vista;
   if (!cerrandoPanel) window.scrollTo(0, 0);
+  if (vista !== 'inicio' || INI.mes) armarAtras();
+  $('cfgVolver').classList.toggle('hidden', !ajustes().clave);
 }
 $('velo').onclick = () => volverDeRegistrar(false);
 // Atajos en escritorio: N = nuevo registro, Esc = cerrar el panel
@@ -2057,7 +2065,37 @@ $('btnGuardar').onclick = async () => {
     $('errConfig').classList.remove('hidden');
   }
 };
-$('btnCancelar').onclick = () => mostrar('inicio');
+function irInicio() {
+  INI.mes = null; mostrar('inicio');
+  const g = localStorage.getItem('ultimoInicio'); if (g) { try { pintarInicio(JSON.parse(g)); } catch (e) {} }
+  cargarInicio();
+}
+$('btnCancelar').onclick = irInicio;
+$('cfgVolver').onclick = irInicio;
+
+// Botón o gesto "atrás" del celular: regresa dentro de la app en lugar de cerrarla.
+// Se deja siempre un paso extra en el historial; en el Inicio, un segundo "atrás" sí sale.
+function atras() {
+  if (document.body.classList.contains('conPanel') || vistaActual === 'registrar') { volverDeRegistrar(false); return true; }
+  if (vistaActual === 'config') { if (!ajustes().clave) return false; irInicio(); return true; }
+  if (vistaActual === 'cuentas') {
+    if (CT.form) { CT.form = null; CT.err = ''; pintarCuentas(); return true; }
+    if (CT.sel && !ESC()) { CT.sel = null; pintarCuentas(); window.scrollTo(0, CT.scroll || 0); return true; }
+    irInicio(); return true;
+  }
+  if (vistaActual === 'presupuesto') {
+    if (PR.form) { PR.form = null; PR.err = ''; PR.confirmaRec = false; PR.confirmaAv = false; pintarPres(); return true; }
+    irInicio(); return true;
+  }
+  if (vistaActual === 'lista') { irInicio(); return true; }
+  if (vistaActual === 'inicio' && INI.mes) { irInicio(); return true; }
+  return false;
+}
+function armarAtras() { if (!history.state || !history.state.cc) history.pushState({ cc: 1 }, ''); }
+window.addEventListener('popstate', () => {
+  if (atras()) armarAtras();
+  else toast('Toca atrás otra vez para salir');
+});
 $('btnVolver').onclick = () => volverDeRegistrar(false);
 $('btnRecargar').onclick = () => cargarInicio(true);
 $('iniAnt').onclick = () => irMesInicio(-1);
@@ -2197,6 +2235,8 @@ window.matchMedia('(min-width: 1024px)').addEventListener('change', () => {
 });
 
 // ---------- Arranque ----------
+history.replaceState({ cc: 0 }, '');
+armarAtras();
 if (ajustes().url && ajustes().clave) {
   mostrar('inicio');
   const guardado = localStorage.getItem('ultimoInicio');
