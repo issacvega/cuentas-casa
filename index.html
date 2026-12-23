@@ -70,6 +70,7 @@
   .tabs.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reg { width: 100%; border: none; background: none; display: flex; align-items: center; gap: 12px; padding: 10px 0; color: var(--tx); text-align: left; cursor: pointer; font-family: Inter, sans-serif; }
   .reg + .reg { border-top: 1px solid var(--ln); }
+  .cfgTit { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mu); padding: 0 0 4px; }
   .reg .ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; color: #FFF; }
   .reg .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .reg .tx b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,26 +165,41 @@
   <!-- Configuración (primera vez) -->
   <section id="config" class="card hidden">
     <div style="display:flex;align-items:center;gap:10px">
-      <button class="iconbtn hidden" id="cfgVolver" aria-label="Regresar al inicio" style="border:none;margin-left:-8px">
+      <button class="iconbtn hidden" id="cfgVolver" aria-label="Regresar" style="border:none;margin-left:-8px">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <h1>Cuentas Casa</h1>
+      <h1 id="cfgTitulo">Cuentas Casa</h1>
     </div>
-    <div class="sub">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
-    <label for="url">URL del puente (termina en /exec)</label>
-    <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-    <label for="clave">Clave</label>
-    <input id="clave" type="password" autocomplete="off">
-    <div id="quienBox" class="hidden" style="display:flex;flex-direction:column;gap:8px">
-      <label>¿Quién eres? (para "Registrado por")</label>
-      <div class="chips" id="quienChips"></div>
+    <div id="cfgMenu" class="hidden" style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;flex-direction:column"><div class="cfgTit">Tu dinero</div>
+      <button class="reg" data-cfgpres="cats" style="padding:12px 0"><span class="tx"><b>Categorías, apartados y metas</b><span class="small">Qué hay, cómo se agrupan y las metas con fecha</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      <button class="reg" data-cfgpres="rec" style="padding:12px 0"><span class="tx"><b>Cargos fijos</b><span class="small">Lo que se registra solo cada mes</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      <button class="reg" data-cfgpres="av" style="padding:12px 0"><span class="tx"><b>Avisos de pago</b><span class="small">Pagos a mano que la app te recuerda</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      </div>
+      <div style="display:flex;flex-direction:column"><div class="cfgTit">Avisos</div>
+      <button class="reg" data-cfgsub="telegram" style="padding:12px 0"><span class="tx"><b>Telegram y cuándo avisar</b><span class="small" id="cfgTgRes">…</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      </div>
+      <div id="quienBox" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <div class="cfgTit">¿Quién eres en este dispositivo?</div>
+        <div class="chips" id="quienChips"></div>
+      </div>
+      <div style="display:flex;flex-direction:column"><div class="cfgTit">Sistema</div>
+      <button class="reg" data-cfgsub="conexion" style="padding:12px 0"><span class="tx"><b>Conexión con el Sheet</b><span class="small">URL del puente y clave</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      <button class="reg" data-cfgsub="velocidad" style="padding:12px 0"><span class="tx"><b>Velocidad de carga</b><span class="small">Cuánto tardan las últimas cargas</span></span><span style="color:var(--mu2);font-size:18px" aria-hidden="true">›</span></button>
+      </div>
     </div>
-    <div id="errConfig" class="err hidden"></div>
-    <button class="btn" id="btnGuardar">Conectar</button>
-    <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
-    <button class="btn sec hidden" id="btnCfgPres" style="display:flex;align-items:center;justify-content:center;gap:8px">Categorías, apartados, metas, cargos fijos y avisos</button>
-    <div id="tgBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--ln);padding-top:12px"></div>
-    <div id="medicion" class="hidden" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ln);padding-top:12px"></div>
+    <div id="cfgConexion" style="display:flex;flex-direction:column;gap:10px">
+      <div class="sub">Esto se guarda <b>solo en este dispositivo</b>. No se publica en ningún lado.</div>
+      <label for="url">URL del puente (termina en /exec)</label>
+      <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+      <label for="clave">Clave</label>
+      <input id="clave" type="password" autocomplete="off">
+      <div id="errConfig" class="err hidden"></div>
+      <button class="btn" id="btnGuardar">Conectar</button>
+      <button class="btn sec hidden" id="btnCancelar">Cancelar</button>
+    </div>
+    <div id="tgBox" class="hidden" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="medicion" class="hidden" style="display:flex;flex-direction:column;gap:6px"></div>
   </section>
 
   <!-- Inicio -->
@@ -612,14 +628,16 @@ function pintarInicio(d) {
   // Próximos pagos
   if (d.pagos.length) {
     h += '<div class="card" style="gap:4px"><h2 style="padding-bottom:6px">Próximos pagos</h2>';
-    d.pagos.slice(0, 5).forEach((p) => {
+    d.pagos.slice(0, 6).forEach((p) => {
       const f = fechaLocal(p.fecha);
       const dias = Math.round((f - hoy) / 86400000);
       const urge = dias <= 3;
       const nombre = p.cuenta.replace(/^TDC /, '').replace(/^Por pagar - /, '');
-      const detalle = dias < 0 ? 'Venció hace ' + (-dias) + ' días' : dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : urge ? 'En ' + dias + ' días'
+      const tr = p.tipo === 'Transferencia';
+      const detalle = dias < 0 ? (tr ? 'Tocaba hace ' : 'Venció hace ') + (-dias) + ' días' : dias === 0 ? 'Hoy' : dias === 1 ? 'Mañana' : urge ? 'En ' + dias + ' días'
+        : tr ? (p.ahorro ? 'Lo que decidiste usar de ahorro' : 'Apartados' + (p.partes > 1 ? ' · quincena ' + p.parte + ' de ' + p.partes : ''))
         : (p.tipo === 'TDC' ? (p.estado ? 'Pago para no generar intereses' : 'Estimado · falta el estado de cuenta') : 'Mensualidad');
-      h += '<div class="pago"><div class="fecha" style="' + (urge ? 'background:#FEE2E2;color:#B91C1C' : '') + '"><b>' + f.getDate() + '</b><span>' + MESES[f.getMonth()].slice(0, 3).toUpperCase() + '</span></div>'
+      h += '<div class="pago"><div class="fecha" style="' + (urge ? 'background:#FEE2E2;color:#B91C1C' : tr ? 'background:#EEF2FF;color:#3730A3' : '') + '"><b>' + f.getDate() + '</b><span>' + MESES[f.getMonth()].slice(0, 3).toUpperCase() + '</span></div>'
         + '<div style="flex:1;display:flex;flex-direction:column;gap:1px"><div style="font-size:14px;font-weight:600">' + esc(nombre) + '</div><div style="font-size:12px;' + (urge ? 'color:#B91C1C;font-weight:600' : 'color:var(--mu2)') + '">' + detalle + '</div></div>'
         + '<div class="num" style="font-size:14px;font-weight:700">' + (p.tipo === 'TDC' && !p.estado ? '~' : '') + pesos(p.monto) + '</div></div>';
     });
@@ -659,14 +677,14 @@ function htmlAvisosInicio(av) {
     + '<div class="row" style="padding-bottom:6px;align-items:center"><h2 style="color:' + (urg ? '#B91C1C' : '#92400E') + '">' + (urg ? '⚠️ Pagos pendientes' : 'Pagos por vencer') + '</h2><span class="small">Se quita al pagar</span></div>';
   av.forEach((a, i) => {
     const f = fechaLocal(a.fecha), rojo = a.dias <= 0;
-    const nombre = nomCta(a.nombre);
+    const nombre = nomCta(a.nombre), tr = a.origen === 'transferencia';
     h += '<div class="pago" style="flex-wrap:wrap;border-top-color:' + (urg ? '#FEE2E2' : '#FEF3C7') + '"><div class="fecha" style="' + (rojo ? 'background:#DC2626;color:#FFF' : 'background:#FEF3C7;color:#92400E') + '"><b>' + f.getDate() + '</b><span>' + MESES[f.getMonth()].slice(0, 3).toUpperCase() + '</span></div>'
-      + '<div style="flex:1;min-width:140px;display:flex;flex-direction:column;gap:1px"><div style="font-size:14px;font-weight:700">' + esc(nombre) + '</div><div class="num" style="font-size:12.5px;font-weight:600;color:' + (rojo ? '#B91C1C' : '#92400E') + '">' + textoCuando(a.dias) + (a.monto ? ' · ' + (a.estimado ? '~' : '') + pesos2(a.monto) : '') + '</div></div>'
+      + '<div style="flex:1;min-width:140px;display:flex;flex-direction:column;gap:1px"><div style="font-size:14px;font-weight:700">' + esc(nombre) + '</div><div class="num" style="font-size:12.5px;font-weight:600;color:' + (rojo ? '#B91C1C' : '#92400E') + '">' + (tr ? (a.dias < 0 ? 'Tocaba hace ' + (-a.dias) + ' día' + (a.dias === -1 ? '' : 's') : a.dias === 0 ? 'Toca hoy' : a.dias === 1 ? 'Toca mañana' : 'Toca en ' + a.dias + ' días') : textoCuando(a.dias)) + (a.monto ? ' · ' + (a.estimado ? '~' : '') + pesos2(a.monto) : '') + (tr && a.partes > 1 ? ' · quincena ' + a.parte + ' de ' + a.partes : '') + '</div></div>'
       + '<div style="display:flex;gap:6px">'
-      + '<button class="opc" data-avreg="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">Registrar pago</button>'
-      + '<button class="opc" data-avhecho="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#15803D;border-color:#BBF7D0;background:#F0FDF4">' + (INI.confirmaAv === a.clave ? '¿Seguro? Toca otra vez' : 'Ya lo pagué') + '</button></div></div>';
+      + '<button class="opc" data-avreg="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">' + (tr ? 'Registrar transferencia' : 'Registrar pago') + '</button>'
+      + '<button class="opc" data-avhecho="' + i + '" style="height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:#15803D;border-color:#BBF7D0;background:#F0FDF4">' + (INI.confirmaAv === a.clave ? '¿Seguro? Toca otra vez' : tr ? 'Ya lo hice' : 'Ya lo pagué') + '</button></div></div>';
   });
-  return h + '<div class="small" style="padding-top:6px">' + (av.some((a) => a.origen !== 'manual') ? 'Las tarjetas y deudas se quitan solas al registrar su pago. ' : '') + 'Si tienes Telegram vinculado, también te llega allá.</div></div>';
+  return h + '<div class="small" style="padding-top:6px">' + (av.some((a) => a.origen !== 'manual') ? 'Las tarjetas, deudas y transferencias a apartados se quitan solas al registrarlas. ' : '') + 'Si tienes Telegram vinculado, también te llega allá.</div></div>';
 }
 function conectarAvisosInicio(d) {
   const av = d.avisos || [];
@@ -676,13 +694,14 @@ function conectarAvisosInicio(d) {
     INI.confirmaAv = null; b.disabled = true; b.textContent = 'Marcando…';
     try {
       const r = await enviar('avisoHecho', { avisoClave: a.clave, quien: quien() });
-      toast(nomCta(a.nombre) + ' marcado como pagado ✓' + (r && r.siguiente ? ' · próximo aviso ' + fmtFecha(r.siguiente) : ''));
+      toast(nomCta(a.nombre) + (a.origen === 'transferencia' ? ' marcado como hecho ✓' : ' marcado como pagado ✓') + (r && r.siguiente ? ' · próximo aviso ' + fmtFecha(r.siguiente) : ''));
       cargarInicio(true);
     } catch (e) { b.disabled = false; b.textContent = 'Ya lo pagué'; toast('No se pudo: ' + e.message); }
   });
   document.querySelectorAll('[data-avreg]').forEach((b) => b.onclick = () => {
     const a = av[Number(b.dataset.avreg)]; if (!a) return;
     if (a.origen === 'manual') abrirRegistrar({ tipo: 'Gasto', desc: a.nombre, monto: a.monto ? String(a.monto) : '' });
+    else if (a.origen === 'transferencia') abrirRegistrar({ tipo: 'Movimiento', origen: a.desde, destino: a.hacia, desc: a.ahorro ? 'Uso de ahorro ' + nomMes(a.fecha.slice(0, 7)) : 'Apartados ' + nomMes(a.fecha.slice(0, 7)) + (a.partes > 1 ? ' (quincena ' + a.parte + ')' : ''), monto: String(a.monto) });
     else abrirRegistrar({ tipo: 'Movimiento', destino: a.nombre, desc: 'Pago ' + nomCta(a.nombre), monto: a.monto ? String(a.monto) : '' });
   });
 }
@@ -1605,7 +1624,7 @@ function abrirPresupuesto() {
   PR.vista = 'mes'; mostrar('presupuesto'); cargarPresupuesto();
 }
 function abrirPlan(mes) { PL.mes = mes; PL.err = ''; PR.vista = 'plan'; PR.form = null; mostrar('presupuesto'); cargarPresupuesto(); }
-function abrirConfigPres() { PR.vista = 'config'; PR.form = null; PR.err = ''; mostrar('presupuesto'); cargarPresupuesto(); }
+function abrirConfigPres(sub) { PR.vista = 'config'; PR.cfgSub = sub || 'cats'; PR.verCats = PR.verRec = PR.verAv = true; PR.form = null; PR.err = ''; mostrar('presupuesto'); cargarPresupuesto(); }
 function mesVista() { return PR.vista === 'plan' ? PL.mes : mesAct(); }
 
 async function cargarPresupuesto() {
@@ -1887,8 +1906,11 @@ function htmlPlanPaso(d) {
 
 // ----- Ajustes: categorías, apartados, metas, cargos fijos y avisos -----
 function htmlConfigPres(d) {
-  return '<div style="display:flex;align-items:center;gap:10px">' + flechaAtras('cfgPresVolver', 'Regresar a Ajustes') + '<h1 style="font-size:20px;flex:1">Categorías y cargos</h1><button class="iconbtn" id="btnNuevaCat" style="width:auto;padding:0 14px;font:600 13px Inter,sans-serif">+ Categoría</button></div>'
-    + htmlListaCategorias(d) + htmlCargosFijos(d) + htmlAvisosPres(d);
+  const sub = PR.cfgSub || 'cats';
+  const titulo = { cats: 'Categorías, apartados y metas', rec: 'Cargos fijos', av: 'Avisos de pago' }[sub];
+  return '<div style="display:flex;align-items:center;gap:10px">' + flechaAtras('cfgPresVolver', 'Regresar a Ajustes') + '<h1 style="font-size:20px;flex:1">' + titulo + '</h1>'
+    + (sub === 'cats' ? '<button class="iconbtn" id="btnNuevaCat" style="width:auto;padding:0 14px;font:600 13px Inter,sans-serif">+ Nueva</button>' : '') + '</div>'
+    + (sub === 'cats' ? htmlListaCategorias(d) : sub === 'rec' ? htmlCargosFijos(d) : htmlAvisosPres(d));
 }
 
 // Cargos fijos (hoja Recurrentes): se ven y se editan aquí
@@ -2269,14 +2291,36 @@ function irInicio() {
   const g = localStorage.getItem('ultimoInicio'); if (g) { try { pintarInicio(JSON.parse(g)); } catch (e) {} }
   cargarInicio();
 }
-$('btnCancelar').onclick = irInicio;
-$('cfgVolver').onclick = irInicio;
+$('btnCancelar').onclick = () => { if (CFG.sub) { CFG.sub = null; pintarCfg(); } else irInicio(); };
+$('cfgVolver').onclick = () => { if (CFG.sub) { CFG.sub = null; pintarCfg(); } else irInicio(); };
+// Ajustes: un menú con renglones; cada uno abre su pantalla
+const CFG = { sub: null };
+const TITULOS_CFG = { conexion: 'Conexión con el Sheet', telegram: 'Telegram y avisos', velocidad: 'Velocidad de carga' };
+function pintarCfg() {
+  const con = !!ajustes().clave, sub = con ? CFG.sub : 'conexion';
+  $('cfgTitulo').textContent = !con ? 'Cuentas Casa' : sub ? TITULOS_CFG[sub] : 'Ajustes';
+  $('cfgMenu').classList.toggle('hidden', !con || !!sub);
+  $('cfgConexion').classList.toggle('hidden', sub !== 'conexion');
+  $('tgBox').classList.toggle('hidden', sub !== 'telegram');
+  $('medicion').classList.toggle('hidden', sub !== 'velocidad');
+  $('btnCancelar').classList.toggle('hidden', !con);
+  $('cfgVolver').classList.toggle('hidden', !con);
+  if (sub === 'velocidad') pintarMedicion();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-cfgsub]').forEach((b) => b.onclick = () => {
+  CFG.sub = b.dataset.cfgsub;
+  if (CFG.sub === 'conexion') { $('url').value = ajustes().url; $('clave').value = ''; $('errConfig').classList.add('hidden'); }
+  if (CFG.sub === 'telegram') cargarTelegram();
+  pintarCfg(); armarAtras();
+});
+document.querySelectorAll('[data-cfgpres]').forEach((b) => b.onclick = () => abrirConfigPres(b.dataset.cfgpres));
 
 // Botón o gesto "atrás" del celular: regresa dentro de la app en lugar de cerrarla.
 // Se deja siempre un paso extra en el historial; en el Inicio, un segundo "atrás" sí sale.
 function atras() {
   if (document.body.classList.contains('conPanel') || vistaActual === 'registrar') { volverDeRegistrar(false); return true; }
-  if (vistaActual === 'config') { if (!ajustes().clave) return false; irInicio(); return true; }
+  if (vistaActual === 'config') { if (!ajustes().clave) return false; if (CFG.sub) { CFG.sub = null; pintarCfg(); return true; } irInicio(); return true; }
   if (vistaActual === 'cuentas') {
     if (CT.form) { CT.form = null; CT.err = ''; pintarCuentas(); return true; }
     if (CT.sel && !ESC()) { CT.sel = null; pintarCuentas(); window.scrollTo(0, CT.scroll || 0); return true; }
@@ -2306,11 +2350,10 @@ $('iniSig').onclick = () => irMesInicio(1);
 function pintarMedicion() {
   const m = (() => { try { return JSON.parse(localStorage.getItem('mediciones') || '[]'); } catch (e) { return []; } })();
   const box = $('medicion');
-  if (!m.length) { box.classList.add('hidden'); return; }
+  if (!m.length) { box.innerHTML = '<div class="small">Todavía no hay cargas medidas en este dispositivo.</div>'; return; }
   const seg = (ms) => (ms / 1000).toFixed(1) + ' s';
   const nombres = { inicio: 'Inicio', listas: 'Listas para registrar', registros: 'Gastos', cuentas: 'Cuentas', presupuesto: 'Presupuesto' };
-  box.classList.remove('hidden');
-  box.innerHTML = '<b style="font-size:14px">Velocidad (últimas cargas)</b>'
+  box.innerHTML = '<b style="font-size:14px">Últimas cargas</b>'
     + '<div class="small">Total = lo que esperaste. Sheet = lo que tardó Google en leer y calcular. Lo demás es internet y el arranque del puente.</div>'
     + m.slice(0, 8).map((x) => {
       const hojas = Object.entries(x.hojas).sort((a, b) => b[1] - a[1]).filter((h) => h[1] >= 100).slice(0, 3).map((h) => esc(h[0]) + ' ' + seg(h[1])).join(', ');
@@ -2322,9 +2365,8 @@ function pintarMedicion() {
 const TG = { d: null, codigo: null, err: '', conf: null, edit: null, guardando: false };
 async function cargarTelegram() {
   const box = $('tgBox');
-  if (!ajustes().clave) { box.classList.add('hidden'); return; }
-  box.classList.remove('hidden');
-  if (!TG.d) box.innerHTML = '<b style="font-size:14px">Avisos por Telegram</b><div class="small">Cargando…</div>';
+  if (!ajustes().clave) return;
+  if (!TG.d) box.innerHTML = '<div class="small">Cargando…</div>';
   try { const r = await llamar('avisos', { fresco: 1 }, true); TG.d = r.telegram; TG.conf = r.conf || null; TG.cadaHora = !!r.cadaHora; TG.edit = TG.conf ? JSON.parse(JSON.stringify(TG.conf)) : null; TG.err = ''; } catch (e) { TG.err = e.message; }
   pintarTelegram();
 }
@@ -2348,9 +2390,11 @@ function htmlCuandoAvisar() {
 }
 function pintarTelegram() {
   const box = $('tgBox'), t = TG.d;
-  let h = '<b style="font-size:14px">Avisos de pago</b>';
+  const res = $('cfgTgRes');
+  if (res) res.textContent = !t ? (TG.err ? 'No se pudo cargar' : 'Cargando…') : !t.configurado ? 'El bot no está conectado' : t.chats.length ? 'Bot @' + t.bot + ' · les llega a ' + t.chats.join(', ') : 'Bot conectado · nadie vinculado';
+  let h = '';
   if (TG.err) h += '<div class="err">' + esc(TG.err) + '</div>';
-  if (!t) { box.innerHTML = h; return; }
+  if (!t) { box.innerHTML = h || '<div class="small">Cargando…</div>'; return; }
   h += htmlCuandoAvisar() + '<b style="font-size:13.5px;padding-top:4px">Telegram</b>';
   if (!t.configurado) {
     h += '<div class="small" style="line-height:1.45">Todavía no está conectado el bot. En Apps Script: pon la propiedad <b>TELEGRAM_TOKEN</b> y ejecuta <b>activarTelegram</b> una vez.</div>';
@@ -2395,16 +2439,14 @@ function pintarTelegram() {
     try { await enviar('telegramQuitar', { nombre: b.dataset.tgquitar }); toast('Listo, ya no le llegan avisos'); TG.d = null; cargarTelegram(); } catch (e) { toast('No se pudo: ' + e.message); }
   });
 }
-$('btnCfgPres').onclick = () => { PR.verCats = true; abrirConfigPres(); };
 $('btnAjustes').onclick = () => {
-  $('btnCfgPres').classList.toggle('hidden', !ajustes().clave);
+  CFG.sub = null;
   cargarTelegram();
-  pintarMedicion();
   pintarQuien();
   $('url').value = ajustes().url;
   $('clave').value = '';
-  $('btnCancelar').classList.remove('hidden');
   mostrar('config');
+  pintarCfg();
 };
 document.querySelectorAll('nav button').forEach((b) => {
   b.onclick = () => {
@@ -2451,6 +2493,7 @@ if (ajustes().url && ajustes().clave) {
   cargarInicio();
 } else {
   mostrar('config');
+  pintarCfg();
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
