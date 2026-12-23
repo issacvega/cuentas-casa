@@ -571,6 +571,18 @@ function pintarInicio(d) {
     h += '</div>';
   }
 
+  // Apartados: lo juntado en cada uno y si cuadra con la cuenta donde se guarda
+  if (d.apartados && d.apartados.lista.length) {
+    const ap = d.apartados, c = ap.cuenta;
+    h += '<div class="card" style="gap:4px"><div class="row" style="padding-bottom:6px"><h2>Apartados</h2><b class="num" style="font-size:16px">' + pesos(ap.total) + '</b></div>'
+      + ap.lista.map((a) => '<div class="row" style="padding:6px 0;border-top:1px solid var(--ln);font-size:13.5px"><span style="display:flex;flex-direction:column;gap:1px"><b style="font-weight:600">' + esc(corto(a.nombre)) + '</b><span class="small">' + (a.empieza ? 'Empieza en ' + nomMes(a.desde.slice(0, 7)) : '+' + pesos(a.esteMes) + ' este mes' + (a.meta ? ' · meta ' + pesos(a.meta) : '')) + '</span></span><b class="num" style="color:' + (a.saldo < -0.5 ? '#B91C1C' : 'var(--tx)') + '">' + pesos(a.saldo) + '</b></div>').join('');
+    if (c) {
+      const okc = Math.abs(c.diferencia) < 1;
+      h += '<div class="aviso" style="margin-top:6px;background:' + (okc ? '#F0FDF4;border:1px solid #BBF7D0' : '#FFF7ED;border:1px solid #FED7AA') + '"><b style="font-size:12.5px;color:' + (okc ? '#15803D' : '#C2410C') + '">' + (okc ? 'Cuadra con ' + esc(nomCta(c.nombre)) : c.diferencia > 0 ? 'Falta pasar ' + pesos(c.diferencia) + ' a ' + esc(nomCta(c.nombre)) : 'En ' + esc(nomCta(c.nombre)) + ' hay ' + pesos(-c.diferencia) + ' de más') + '</b><span class="small" style="color:#334155">Saldo de la cuenta: ' + pesos(c.saldo) + '</span></div>';
+    } else h += '<div class="small" style="padding-top:6px">Tip: si tu cuenta de apartados lleva "Apartados" en el nombre, aquí te digo si cuadra.</div>';
+    h += '</div>';
+  }
+
   // Próximos pagos
   if (d.pagos.length) {
     h += '<div class="card" style="gap:4px"><h2 style="padding-bottom:6px">Próximos pagos</h2>';
@@ -1681,8 +1693,9 @@ function htmlPlan(d) {
   h += htmlCargosFijos(d);
   h += htmlAvisosPres(d);
   h += htmlListaCategorias(d);
-  [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables']].forEach(([fv, titulo]) => {
+  [['Fija', 'Gastos fijos'], ['Variable', 'Gastos variables'], ['Apartado', 'Apartados (se juntan mes a mes)']].forEach(([fv, titulo]) => {
     const cs = gas.filter((c) => (c.fv || 'Variable') === fv);
+    if (fv === 'Apartado') { if (cs.length) h += htmlApartadosPlan(d, cs, sumV); return; }
     // En variables, una barra que se queda fija arriba al bajar: lo asignado y cuánto queda del total
     const barra = fv !== 'Variable' ? '' : '<div class="barraVar' + (ok ? '' : ' mal') + '"><div style="display:flex;flex-direction:column;gap:1px"><span class="small">Gasto variable</span><b class="num" style="font-size:16px">' + pesos(sumV(cs)) + '</b></div>'
       + '<div style="display:flex;flex-direction:column;gap:1px;text-align:right"><span class="small" style="color:inherit;opacity:.85">' + (ok ? 'Sin asignar' : 'Te pasaste por') + '</span><b class="num" style="font-size:16px">' + pesos(Math.abs(libre)) + '</b></div></div>';
@@ -1703,6 +1716,18 @@ function htmlPlan(d) {
   h += '<button class="btn" id="btnGuardarPres" style="height:56px;font-size:16px"' + (!n || PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : n ? 'Guardar ' + n + ' cambio' + (n > 1 ? 's' : '') + ' de ' + mesTxt : 'Sin cambios por guardar') + '</button>';
   if (n) h += '<button class="btn sec" id="btnDescartar" style="height:44px">Descartar cambios</button>';
   return h;
+}
+
+// Apartados en el plan: cuánto se aparta este mes, cuánto llevan juntado y su meta
+function htmlApartadosPlan(d, cs, sumV) {
+  const mesPlan = d.mes.slice(0, 7);
+  return '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Apartados (se juntan mes a mes)</b><span class="num" style="font-weight:700">' + pesos(sumV(cs)) + '</span></div><div class="card" style="padding:2px 14px;gap:0">'
+    + cs.map((c) => {
+      const empieza = c.desde && c.desde.slice(0, 7) > mesPlan;
+      const sub = [c.saldo != null ? 'Llevas ' + pesos(c.saldo) + ' juntado' : '', c.meta ? 'Meta ' + pesos(c.meta) + '/mes' : '', empieza ? 'Empieza en ' + nomMes(c.desde.slice(0, 7)) : ''].filter(Boolean).join(' · ');
+      const tag = c.meta && valCat(c) < c.meta ? '<span class="tag" style="background:#EEF2FF;color:#3730A3">Abajo de tu meta</span>' : '';
+      return filaPaso(c, { sub: sub, tag: tag });
+    }).join('') + '</div><div class="small" style="padding:0 6px;line-height:1.45">Lo que pongas aquí se aparta cada mes (transfiérelo a tu cuenta de apartados). Lo que no gastes se acumula; los gastos de un apartado salen de lo juntado, no del mes.</div></div>';
 }
 
 function htmlMetas(d) {
@@ -1733,7 +1758,8 @@ function htmlMetas(d) {
 }
 
 function htmlActual(d) {
-  const gas = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto' && (c.plan > 0 || c.real > 0 || PR.cambios[c.nombre]));
+  const todas = d.categorias.filter((c) => c.activa && c.tipo === 'Gasto' && (c.plan > 0 || c.real > 0 || PR.cambios[c.nombre]));
+  const gas = todas.filter((c) => c.fv !== 'Apartado'), aps = todas.filter((c) => c.fv === 'Apartado');
   const plan = gas.reduce((t, c) => t + valCat(c), 0), real = gas.reduce((t, c) => t + c.real, 0);
   // Cómo cambia el cierre con los cambios de este mes
   const delta = d.categorias.reduce((t, c) => {
@@ -1768,6 +1794,14 @@ function htmlActual(d) {
         return x + '</div>';
       }).join('') + '</div></div>';
   });
+  if (aps.length) {
+    h += '<div style="display:flex;flex-direction:column;gap:6px"><div style="padding:4px 4px 0;font-size:13px;color:var(--mu);font-weight:700">Apartados</div><div class="card" style="padding:2px 14px;gap:0">'
+      + aps.map((c) => {
+        const saldo = c.saldo == null ? null : c.saldo, neg = saldo != null && saldo < -0.5;
+        return '<div class="pfila" style="flex-direction:column;align-items:stretch;gap:4px"><div class="row"><b style="font-size:14px;font-weight:600">' + esc(corto(c.nombre)) + '</b><span class="num" style="font-size:13px;color:var(--mu)">+' + pesos(valCat(c)) + ' este mes</span></div>'
+          + '<div class="row" style="font-size:12.5px"><span style="color:var(--mu)">Gastado este mes ' + pesos(c.real) + '</span><b class="num" style="color:' + (neg ? '#B91C1C' : '#15803D') + '">' + (saldo == null ? '' : (neg ? 'Faltan ' + pesos(-saldo) : 'Juntado ' + pesos(saldo))) + '</b></div></div>';
+      }).join('') + '</div><div class="small" style="padding:0 6px">Los apartados no cuentan como gasto del mes: lo que gastes ahí sale de lo juntado.</div></div>';
+  }
   if (PR.err) h += '<div class="err">' + esc(PR.err) + '</div>';
   return h;
 }
@@ -1854,7 +1888,7 @@ function htmlListaCategorias(d) {
     + '<button class="reg" id="togCats" style="padding:12px 0"><span class="tx"><b>Editar categorías</b><span class="small">Cambiar nombre, fija o variable, desactivar' + (inact.length ? ' · ' + inact.length + ' inactivas' : '') + '</span></span><span style="font-size:16px;color:var(--mu2)">' + (PR.verCats ? '▴' : '▾') + '</span></button>';
   if (PR.verCats) {
     const fila = (c) => '<button class="reg" data-ecat="' + esc(c.nombre) + '" style="' + (c.activa ? '' : 'opacity:.5') + '"><i class="sq" style="width:12px;height:12px;border-radius:4px;background:' + (c.tipo === 'Ingreso' ? colorIng(c.nombre) : color(c.nombre)) + '"></i>'
-      + '<span class="tx"><b>' + esc(c.nombre) + '</b><span class="small">' + (c.tipo === 'Ingreso' ? 'Ingreso' : 'Gasto ' + (c.fv || 'Variable').toLowerCase()) + (c.activa ? '' : ' · Inactiva') + '</span></span><span style="color:var(--mu2)">›</span></button>';
+      + '<span class="tx"><b>' + esc(c.nombre) + '</b><span class="small">' + (c.tipo === 'Ingreso' ? 'Ingreso' : c.fv === 'Apartado' ? 'Apartado' + (c.saldo != null ? ' · juntado ' + pesos(c.saldo) : '') : 'Gasto ' + (c.fv || 'Variable').toLowerCase()) + (c.activa ? '' : ' · Inactiva') + '</span></span><span style="color:var(--mu2)">›</span></button>';
     h += ['Gasto', 'Ingreso'].map((t) => cats.filter((c) => c.tipo === t).sort((a, b) => (b.activa - a.activa) || a.nombre.localeCompare(b.nombre)).map(fila).join('')).join('');
   }
   return h + '</div></div>';
@@ -1867,9 +1901,12 @@ function htmlFormCategoria() {
     + '<div class="card" style="padding:6px 16px;gap:0">'
     + '<div class="campo"><label for="ncNombre">Nombre</label><input id="ncNombre" data-nc="nombre" style="width:190px;text-align:left" value="' + esc(v.nombre || '') + '"></div>'
     + '<div class="campo"><label for="ncTipo">Tipo</label><select id="ncTipo" data-nc="tipo">' + ['Gasto', 'Ingreso'].map((o) => '<option' + ((v.tipo || 'Gasto') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>'
-    + ((v.tipo || 'Gasto') === 'Gasto' ? '<div class="campo"><label for="ncFv">Fija o variable</label><select id="ncFv" data-nc="fv">' + ['Variable', 'Fija'].map((o) => '<option' + ((v.fv || 'Variable') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>' : '')
-    + '<div class="campo"><label for="ncMonto">Monto mensual</label><input id="ncMonto" data-nc="monto" inputmode="decimal" placeholder="0" value="' + esc(v.monto || '') + '"></div></div>'
-    + '<div class="small" style="padding:0 6px;line-height:1.45">Fija: se aparta del disponible desde el día 1 (renta, servicios). Variable: se va gastando (restaurantes, ropa). El monto mensual aplica a todos los meses; luego lo puedes ajustar por mes.</div>'
+    + ((v.tipo || 'Gasto') === 'Gasto' ? '<div class="campo"><label for="ncFv">Tipo de gasto</label><select id="ncFv" data-nc="fv">' + [['Variable', 'Variable'], ['Fija', 'Fija'], ['Apartado', 'Apartado']].map((o) => '<option value="' + o[0] + '"' + ((v.fv || 'Variable') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' : '')
+    + '<div class="campo"><label for="ncMonto">' + (v.fv === 'Apartado' ? 'Apartar cada mes' : 'Monto mensual') + '</label><input id="ncMonto" data-nc="monto" inputmode="decimal" placeholder="0" value="' + esc(v.monto || '') + '"></div>'
+    + (v.fv === 'Apartado' && (v.tipo || 'Gasto') === 'Gasto' ? '<div class="campo"><label for="ncDesde">Empieza en</label><input id="ncDesde" data-nc="desde" type="month" style="width:190px" value="' + esc(v.desde || '') + '"></div>'
+      + '<div class="campo"><label for="ncMeta">Meta al mes (opcional)</label><input id="ncMeta" data-nc="meta" inputmode="decimal" placeholder="Ej. 2000" value="' + esc(v.meta || '') + '"></div>' : '')
+    + '</div>'
+    + '<div class="small" style="padding:0 6px;line-height:1.45">Fija: se aparta del disponible desde el día 1 (renta, servicios). Variable: se va gastando (restaurantes, ropa). Apartado: lo de cada mes se junta para gastos que llegan cada varios meses (mantenimiento del carro, veterinario); lo que no gastes se acumula. El monto aplica a todos los meses; luego lo puedes ajustar por mes.</div>'
     + (PR.err ? '<div class="err">' + esc(PR.err) + '</div>' : '')
     + '<button class="btn" id="btnCrearCat"' + (PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Crear categoría') + '</button>';
 }
@@ -1885,7 +1922,11 @@ function htmlEditarCategoria() {
     + '<div class="card" style="padding:6px 16px;gap:0">'
     + '<div class="campo"><label for="ecNombre">Nombre</label><input id="ecNombre" data-nc="nombre" style="width:190px;text-align:left" value="' + esc(v.nombre || '') + '"></div>'
     + '<div class="campo"><label>Tipo</label><span style="font-weight:600">' + esc(v.tipo) + '</span></div>'
-    + (v.tipo === 'Gasto' ? '<div class="campo"><label>Fija o variable</label><div class="alc"><button data-efv="Fija" class="' + (v.fv === 'Fija' ? 'on' : '') + '">Fija</button><button data-efv="Variable" class="' + (v.fv !== 'Fija' ? 'on' : '') + '">Variable</button></div></div>' : '')
+    + (v.tipo === 'Gasto' && v.fvOriginal === 'Apartado'
+      ? '<div class="campo"><label>Tipo de gasto</label><span style="font-weight:600">Apartado</span></div>'
+        + '<div class="campo"><label for="ecDesde">Empieza en</label><input id="ecDesde" data-nc="desde" type="month" style="width:190px" value="' + esc(v.desde || '') + '"></div>'
+        + '<div class="campo"><label for="ecMeta">Meta al mes</label><input id="ecMeta" data-nc="meta" inputmode="decimal" placeholder="Opcional" value="' + esc(v.meta || '') + '"></div>'
+      : v.tipo === 'Gasto' ? '<div class="campo"><label>Fija o variable</label><div class="alc"><button data-efv="Fija" class="' + (v.fv === 'Fija' ? 'on' : '') + '">Fija</button><button data-efv="Variable" class="' + (v.fv !== 'Fija' ? 'on' : '') + '">Variable</button></div></div>' : '')
     + '<div class="campo"><label>Estado</label><div class="alc"><button data-eact="1" class="' + (v.activa ? 'on' : '') + '">Activa</button><button data-eact="0" class="' + (!v.activa ? 'on' : '') + '">Inactiva</button></div></div>'
     + '</div>'
     + avisos.map((a) => '<div class="small" style="padding:0 6px;line-height:1.45">' + a + '</div>').join('')
@@ -1916,7 +1957,13 @@ function conectarPres() {
   const dc = $('btnDescartar'); if (dc) dc.onclick = () => { PR.cambios = {}; PR.err = ''; pintarPres(); };
   const nm = $('btnNuevaMeta'); if (nm) nm.onclick = () => { PR.form = PR.form === 'meta' ? null : 'meta'; PR.vals = { categoria: (d.categorias.find((c) => c.activa && c.tipo === 'Gasto' && /viaj/i.test(c.nombre)) || d.categorias.find((c) => c.activa && c.tipo === 'Gasto' && c.fv === 'Variable') || {}).nombre }; pintarPres(); };
   k.querySelectorAll('[data-mv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.mv] = i.value; }));
-  k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => { PR.vals[i.dataset.nc] = i.value; if (i.dataset.nc === 'tipo') pintarPres(); }));
+  k.querySelectorAll('[data-nc]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' || i.type === 'month' ? 'change' : 'input', () => {
+    PR.vals[i.dataset.nc] = i.value;
+    if (i.dataset.nc === 'tipo' || i.dataset.nc === 'fv') {
+      if (PR.vals.fv === 'Apartado' && !PR.vals.desde) { const n = new Date(); PR.vals.desde = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); }
+      pintarPres();
+    }
+  }));
   const nc = $('btnNuevaCat'); if (nc) nc.onclick = () => { PR.form = 'categoria'; PR.vals = { tipo: 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
   const cv = $('catVolver'); if (cv) cv.onclick = () => { PR.form = null; PR.err = ''; pintarPres(); };
   // Editar categorías
@@ -1924,7 +1971,7 @@ function conectarPres() {
   on('[data-ecat]', (b) => {
     const c = d.categorias.find((x) => x.nombre === b.dataset.ecat); if (!c) return;
     PR.form = 'categoria'; PR.err = '';
-    PR.vals = { original: c.nombre, nombre: c.nombre, tipo: c.tipo, fv: c.fv || 'Variable', fvOriginal: c.fv || 'Variable', activa: c.activa, activaOriginal: c.activa };
+    PR.vals = { original: c.nombre, nombre: c.nombre, tipo: c.tipo, fv: c.fv || 'Variable', fvOriginal: c.fv || 'Variable', activa: c.activa, activaOriginal: c.activa, desde: c.desde ? c.desde.slice(0, 7) : '', meta: c.meta || '' };
     pintarPres(); window.scrollTo(0, 0);
   });
   on('[data-efv]', (b) => { PR.vals.fv = b.dataset.efv; pintarPres(); });
@@ -1935,7 +1982,7 @@ function conectarPres() {
     if (!String(v.nombre || '').trim()) { PR.err = 'Falta el nombre'; pintarPres(); return; }
     PR.guardando = true; PR.err = ''; pintarPres();
     try {
-      const r = await enviar('guardarCategoria', { categoria: { original: v.original, nombre: v.nombre.trim(), fv: v.fv, activa: v.activa } });
+      const r = await enviar('guardarCategoria', { categoria: { original: v.original, nombre: v.nombre.trim(), fv: v.fv, activa: v.activa, desde: v.fvOriginal === 'Apartado' ? (v.desde || '') : undefined, meta: v.fvOriginal === 'Apartado' ? String(v.meta || '').replace(/[$,\s]/g, '') : undefined } });
       const n = Object.values(r.cambiados || {}).reduce((t, x) => t + x, 0);
       PR.guardando = false; PR.form = null; PR.verCats = true;
       await recargar();
@@ -2036,7 +2083,7 @@ function conectarPres() {
   if (cc) cc.onclick = async () => {
     const v = PR.vals;
     PR.guardando = true; PR.err = ''; pintarPres();
-    try { await enviar('guardarCategoria', { categoria: { nombre: v.nombre, tipo: v.tipo || 'Gasto', fv: v.fv || 'Variable', monto: String(v.monto || '').replace(/[$,\s]/g, '') } }); toast('Categoría creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
+    try { await enviar('guardarCategoria', { categoria: { nombre: v.nombre, tipo: v.tipo || 'Gasto', fv: v.fv || 'Variable', monto: String(v.monto || '').replace(/[$,\s]/g, ''), desde: v.fv === 'Apartado' ? (v.desde || '') : '', meta: v.fv === 'Apartado' ? String(v.meta || '').replace(/[$,\s]/g, '') : '' } }); toast(v.fv === 'Apartado' ? 'Apartado creado ✓' : 'Categoría creada ✓'); PR.form = null; PR.guardando = false; await recargar(); }
     catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
   };
 }
