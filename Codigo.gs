@@ -4,7 +4,7 @@
 // Fase 7: + más rápido (caché y medición), registros sin internet sin duplicar, editar categorías
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
-// Versión del puente: súbela en cada entrega. "Cuentas Casa → Actualizar" compara contra la de GitHub.
+// Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
 const VERSION_PUENTE = 2;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
@@ -330,7 +330,7 @@ function inicio_(p) {
   };
 
   return {
-    saludo: config_().saludo,
+    saludo: config_().saludo, version: VERSION_PUENTE,
     hoy: txtFecha_(hoy), mes: txtFecha_(mes), diaMes: diaMes, diasMes: diasMes,
     esMesActual: esMesActual, mesCerrado: mesCerrado,
     disponible: r2_(num_(dash['Disponible'])), cierre: r2_(cierre),
@@ -2133,74 +2133,21 @@ function onOpen() {
     .addItem('2. Ver mi clave', 'verClave')
     .addItem('3. Avisos por Telegram (opcional)', 'configurarTelegram')
     .addSeparator()
-    .addItem('Actualizar', 'actualizarPuente')
+    .addItem('Cómo actualizar', 'comoActualizar')
     .addToUi();
 }
 
-// ===== Actualizar desde GitHub =====
-// Baja el código nuevo, lo pone en este proyecto, crea una versión y la publica en las
-// implementaciones de aplicación web que ya existen (misma URL). Necesita, una sola vez:
-// la API de Apps Script activada (script.google.com/home/usersettings) y los permisos del manifiesto.
-function actualizarPuente() {
-  const ui = SpreadsheetApp.getUi();
-  let nuevo;
-  try { nuevo = UrlFetchApp.fetch(URL_CODIGO_ + '?t=' + Date.now()).getContentText(); }
-  catch (e) { ui.alert('No pude bajar la versión nueva', String(e.message || e), ui.ButtonSet.OK); return; }
-  const m = nuevo.match(/const VERSION_PUENTE = (\d+);/);
-  const vNueva = m ? Number(m[1]) : 0;
-  if (!m || nuevo.indexOf('function responder_(') < 0) { ui.alert('El archivo de GitHub no parece ser el puente. No cambié nada.'); return; }
-  if (vNueva <= VERSION_PUENTE) { ui.alert('Ya tienes la versión más nueva (' + VERSION_PUENTE + ').'); return; }
-  if (ui.alert('Actualizar Cuentas Casa', 'Tienes la versión ' + VERSION_PUENTE + ' y hay la ' + vNueva + '. ¿Actualizo?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-  try {
-    const r = instalarVersion_(nuevo, vNueva);
-    ui.alert('Listo', 'Quedó la versión ' + vNueva + ' (' + r.implementaciones + ' implementación' + (r.implementaciones === 1 ? '' : 'es') + ' actualizada' + (r.implementaciones === 1 ? '' : 's') + ').\nLa app ya usa la nueva; la primera vez que la abran se ajusta el Sheet si hace falta.', ui.ButtonSet.OK);
-  } catch (e) {
-    const msg = String(e.message || e);
-    const api = /has not been used|is disabled|SERVICE_DISABLED|User has not enabled the Apps Script API/i.test(msg);
-    ui.alert('No se pudo actualizar', api
-      ? 'Falta activar la API de Apps Script (una sola vez): abre script.google.com/home/usersettings y activa "API de Google Apps Script". Luego vuelve a intentar.'
-      : msg.slice(0, 600), ui.ButtonSet.OK);
-  }
-}
-
-function instalarVersion_(codigo, vNueva) {
-  const id = ScriptApp.getScriptId();
-  const base = 'https://script.googleapis.com/v1/projects/' + id;
-  const pedir = (metodo, ruta, cuerpo) => {
-    const r = UrlFetchApp.fetch(base + ruta, {
-      method: metodo, contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-      payload: cuerpo ? JSON.stringify(cuerpo) : undefined
-    });
-    const t = r.getContentText();
-    const j = t ? JSON.parse(t) : {};
-    if (r.getResponseCode() >= 300) throw new Error((j.error && j.error.message) || ('Error ' + r.getResponseCode()));
-    return j;
-  };
-  // 1. Contenido actual: se reemplaza solo el archivo del puente; el manifiesto y otros archivos se quedan
-  const cont = pedir('get', '/content');
-  let puesto = false;
-  const archivos = cont.files.map((f) => {
-    if (!puesto && f.type === 'SERVER_JS' && f.source.indexOf('function responder_(') >= 0) {
-      puesto = true;
-      return { name: f.name, type: f.type, source: codigo };
-    }
-    return { name: f.name, type: f.type, source: f.source };
-  });
-  if (!puesto) throw new Error('No encontré el archivo del puente en el proyecto.');
-  pedir('put', '/content', { files: archivos });
-  // 2. Versión nueva
-  const ver = pedir('post', '/versions', { description: 'Cuentas Casa v' + vNueva });
-  // 3. Publicarla en las implementaciones web que ya existen (no en la de prueba)
-  const deps = (pedir('get', '/deployments').deployments || []).filter((d) =>
-    d.deploymentConfig && d.deploymentConfig.versionNumber && (d.entryPoints || []).some((e) => e.entryPointType === 'WEB_APP'));
-  deps.forEach((d) => {
-    pedir('put', '/deployments/' + d.deploymentId, { deploymentConfig: {
-      scriptId: id, versionNumber: ver.versionNumber, manifestFileName: 'appsscript',
-      description: d.deploymentConfig.description || ('Cuentas Casa v' + vNueva)
-    } });
-  });
-  return { version: ver.versionNumber, implementaciones: deps.length };
+// ===== Actualizar =====
+// El código más nuevo vive en GitHub. Para actualizar: pegarlo aquí, guardar e implementar una versión nueva
+// en la misma implementación. La app avisa cuando hay versión nueva; los ajustes al Sheet se hacen solos.
+function comoActualizar() {
+  SpreadsheetApp.getUi().alert('Actualizar Cuentas Casa',
+    'Tienes la versión ' + VERSION_PUENTE + '.\n\n'
+    + '1. Abre el código nuevo: ' + URL_CODIGO_ + '\n'
+    + '2. Aquí: Extensiones → Apps Script. Borra todo el código y pega el nuevo. Guarda.\n'
+    + '3. Implementar → Gestionar implementaciones → lápiz → Versión: Nueva versión → Implementar.\n\n'
+    + 'No hagas una implementación nueva: cambiaría la URL. Los ajustes al Sheet se hacen solos la primera vez que abran la app.',
+    SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 // ===== Ajustes al Sheet que trae cada versión =====

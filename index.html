@@ -446,6 +446,33 @@ async function precargarTodo(forzar) {
   } finally { precargando = false; }
 }
 const precargarListas = () => precargarTodo(false);
+// ===== Aviso de actualización del puente =====
+// El código más nuevo del puente vive junto a la app en GitHub; si el de esta familia es más viejo, se avisa.
+const GH_CODIGO = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
+const VER = { nueva: 0, codigo: '', abierto: false };
+async function revisarVersion() {
+  try {
+    const t = await (await fetch(GH_CODIGO, { cache: 'no-store' })).text();
+    const m = t.match(/const VERSION_PUENTE = (\d+);/);
+    if (!m || t.indexOf('function responder_(') < 0) return;
+    VER.nueva = Number(m[1]); VER.codigo = t;
+    const g = localStorage.getItem(claveInicio());
+    if (vistaActual === 'inicio' && g) { const d = JSON.parse(g); if ((d.version || 0) < VER.nueva) pintarInicio(d); }
+  } catch (e) {}
+}
+function htmlAvisoVersion(actual) {
+  return '<div class="card avisosIni" style="gap:10px;background:#F0FDF4;border:1px solid #BBF7D0"><div style="display:flex;gap:10px;align-items:flex-start">'
+    + '<span style="width:36px;height:36px;flex:none;border-radius:10px;background:#16A34A;color:#FFF;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span>'
+    + '<span style="display:flex;flex-direction:column;gap:3px;flex:1"><b style="font-size:14.5px;color:#166534">Hay una actualización</b><span style="font-size:12.5px;color:#14532D;line-height:1.4">El puente de su Sheet es la versión ' + actual + ' y ya salió la ' + VER.nueva + '. Lo hace quien configuró el Sheet, en la compu.</span></span></div>'
+    + (VER.abierto ? '<ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.55;color:#14532D">'
+      + '<li>Toca <b>Copiar código nuevo</b>.</li>'
+      + '<li>En su Sheet: <b>Extensiones → Apps Script</b>. Borra todo el código, pega el nuevo y guarda.</li>'
+      + '<li><b>Implementar → Gestionar implementaciones →</b> lápiz <b>→ Versión: Nueva versión → Implementar</b>. No hagan una implementación nueva.</li>'
+      + '<li>Recarguen la app. Los ajustes al Sheet se hacen solos.</li></ol>' : '')
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="btnVerPasos" style="height:42px;flex:1;min-width:120px">' + (VER.abierto ? 'Ocultar pasos' : 'Ver cómo') + '</button>'
+    + '<button class="btn" id="btnCopiarCodigo" style="height:42px;flex:1;min-width:150px;background:#16A34A">Copiar código nuevo</button></div></div>';
+}
+
 async function cargarInicio(fresco) {
   $('errInicio').classList.add('hidden');
   pintarCola();
@@ -531,6 +558,9 @@ function pintarInicio(d) {
     + '<span style="width:36px;height:36px;flex:none;border-radius:10px;background:var(--ac);color:#FFF;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>'
     + '<span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:14.5px;color:#3730A3">' + cap(nomMes(pl.siguiente)) + ' no está planeado</b><span style="font-size:12.5px;color:#334155;line-height:1.45">' + (pl.diasRestantes === 1 ? 'Hoy es el último día del mes.' : 'Faltan ' + pl.diasRestantes + ' días.') + ' Si llega el 1 sin plan, la app se bloquea hasta que lo hagan.</span></span></div>'
     + '<button class="btn" id="btnAvisoPlan" style="height:44px">Planear ' + nomMes(pl.siguiente) + ' ahora</button></div>';
+
+  // Hay una versión más nueva del puente en GitHub
+  if (VER.nueva && (d.version || 0) < VER.nueva) h += htmlAvisoVersion(d.version || 0);
 
   // Pagos por vencer: no se quitan hasta que se paguen
   if (d.avisos && d.avisos.length && d.esMesActual) h += htmlAvisosInicio(d.avisos);
@@ -659,6 +689,11 @@ function pintarInicio(d) {
   const tm = $('togMsi'); if (tm) tm.onclick = () => { INI.verMsi = !INI.verMsi; const g = localStorage.getItem(claveInicio()); if (g) { const y = window.scrollY; pintarInicio(JSON.parse(g)); window.scrollTo(0, y); } };
   conectarAvisosInicio(d);
   const bap = $('btnAvisoPlan'); if (bap) bap.onclick = () => abrirPlan(pl.siguiente);
+  const bvv = $('btnVerPasos'); if (bvv) bvv.onclick = () => { VER.abierto = !VER.abierto; pintarInicio(d); };
+  const bcc = $('btnCopiarCodigo'); if (bcc) bcc.onclick = async () => {
+    try { await navigator.clipboard.writeText(VER.codigo); toast('Código copiado ✓ Pégalo en Apps Script'); }
+    catch (e) { window.open(GH_CODIGO, '_blank'); }
+  };
   const pc = $('btnProgCargos');
   if (pc) pc.onclick = async () => {
     pc.disabled = true; pc.textContent = 'Registrando…';
@@ -2533,6 +2568,7 @@ if (ajustes().url && ajustes().clave) {
   if (guardado) { try { pintarInicio(JSON.parse(guardado)); } catch (e) {} }
   pintarCola();
   cargarInicio();
+  revisarVersion();
 } else {
   mostrar('config');
   pintarCfg();
