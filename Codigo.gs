@@ -5,7 +5,7 @@
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
 // Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
-const VERSION_PUENTE = 3;
+const VERSION_PUENTE = 4;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
 
@@ -812,6 +812,7 @@ function cuentas_(p) {
       creditoDisponible: r2_(num_(s['Crédito disponible'])), estadoRegistrado: num_(s['Pago del estado de cuenta']) > 0,
       saldoInicial: c['Saldo inicial'] === '' || c['Saldo inicial'] == null ? null : num_(c['Saldo inicial']),
       ahorroMensual: num_(c['Ahorro mensual']) || null,
+      primerPago: esFecha_(c['Primer pago']) ? txtFecha_(c['Primer pago']) : '',
       // Los pagos que faltaban al inicio (lo que se guarda en Cuentas), distinto de los que faltan hoy
       pagosInicio: c['Pagos restantes'] === '' || c['Pagos restantes'] == null ? null : num_(c['Pagos restantes']),
       ultimoEstado: e ? {
@@ -874,7 +875,9 @@ function guardarCuenta_(p) {
     'Los MSI apartan': ['Total', 'Mensualidad'].indexOf(c['Los MSI apartan']) >= 0 ? c['Los MSI apartan'] : '',
     'Monto del pago': numOVacio(c['Monto del pago']),
     'Frecuencia': ['Quincenal', 'Mensual'].indexOf(c['Frecuencia']) >= 0 ? c['Frecuencia'] : '',
-    'Pagos restantes': numOVacio(c['Pagos restantes']), 'Ahorro mensual': numOVacio(c['Ahorro mensual'])
+    'Pagos restantes': numOVacio(c['Pagos restantes']), 'Ahorro mensual': numOVacio(c['Ahorro mensual']),
+    // Fecha del primer pago de un préstamo (vacía = se empieza a pagar normal)
+    'Primer pago': /^\d{4}-\d{2}-\d{2}$/.test(String(c['Primer pago'] || '')) ? fechaDeIso_(c['Primer pago']) : ''
   };
   Object.keys(valores).forEach((k) => { if (typeof valores[k] === 'number' && !isFinite(valores[k])) throw new Error('"' + k + '" no es un número válido'); });
   if (c['Tipo'] === 'TDC' && (!valores['Día de corte'] || !valores['Día de pago'])) throw new Error('Una tarjeta necesita día de corte y día de pago');
@@ -2212,6 +2215,32 @@ function migrar_() {
       for (let r = 2; r <= 41; r++) filas.push(r);
       hs.getRange(2, 43, 40, 1).setFormulas(filas.map((r) => ["=AND(OR($B{r}=\"Cr\u00e9dito\",$B{r}=\"Por pagar\"),N(AP{r})>0,N(AP{r})>=N(T{r})-0.5)".split('{r}').join(r)]));
       hs.getRange(2, 39, 40, 1).setFormulas(filas.map((r) => ["=IF(AQ{r},IF(K{r}=\"Quincenal\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15),IF(N(H{r})=0,\"\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0)))))),IF(AL{r}=0,\"\",IF(K{r}=\"Quincenal\",IF(DAY('Par\u00e1metros'!$B$3)<=15,DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),15),IF(DAY('Par\u00e1metros'!$B$3)<=MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15))),IF(N(H{r})=0,\"\",IF(DAY('Par\u00e1metros'!$B$3)<=MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0)))))))))".split('{r}').join(r)]));
+    }
+  }
+  // Préstamos con fecha de primer pago (versión 4): columna en Cuentas y en Saldos
+  const hc = SS.getSheetByName('Cuentas');
+  if (hs && hc) {
+    const encS = hs.getRange(1, 1, 1, hs.getLastColumn()).getValues()[0].map((x) => String(x).trim());
+    if (encS.indexOf('Primer pago') < 0 && encS[42] === 'Empieza a pagar el mes que sigue') {
+      const encC = hc.getRange(1, 1, 1, hc.getLastColumn()).getValues()[0].map((x) => String(x).trim());
+      if (encC.indexOf('Primer pago') < 0) {
+        const col = encC.lastIndexOf(encC.filter((x) => x).slice(-1)[0]) + 2;
+        hc.getRange(1, col).setValue('Primer pago');
+        hc.getRange(2, col, 40, 1).setNumberFormat('dd/mm/yyyy');
+      }
+      if (hs.getMaxColumns() < 44) hs.insertColumnsAfter(hs.getMaxColumns(), 44 - hs.getMaxColumns());
+      hs.getRange(1, 44).setValue('Primer pago');
+      const filas = [];
+      for (let r = 2; r <= 41; r++) filas.push(r);
+      const f_ = (t) => filas.map((r) => [t.split('{r}').join(r)]);
+      hs.getRange(2, 44, 40, 1).setFormulas(f_("=IF($A{r}=\"\",\"\",IFERROR(IF(INDEX(Cuentas!$A$1:$Z$41,ROW(),MATCH(\"Primer pago\",Cuentas!$A$1:$Z$1,0))=\"\",\"\",INDEX(Cuentas!$A$1:$Z$41,ROW(),MATCH(\"Primer pago\",Cuentas!$A$1:$Z$1,0))),\"\"))")).setNumberFormat('dd/mm/yyyy');
+      hs.getRange(2, 43, 40, 1).setFormulas(f_("=AND($AR{r}=\"\",OR($B{r}=\"Cr\u00e9dito\",$B{r}=\"Por pagar\"),N(AP{r})>0,N(AP{r})>=N(T{r})-0.5)"));
+      hs.getRange(2, 39, 40, 1).setFormulas(f_("=IF(AND($AR{r}<>\"\",N($AR{r})>'Par\u00e1metros'!$B$3,N(AL{r})>0),$AR{r},IF(AQ{r},IF(K{r}=\"Quincenal\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15),IF(N(H{r})=0,\"\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0)))))),IF(AL{r}=0,\"\",IF(K{r}=\"Quincenal\",IF(DAY('Par\u00e1metros'!$B$3)<=15,DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),15),IF(DAY('Par\u00e1metros'!$B$3)<=MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15))),IF(N(H{r})=0,\"\",IF(DAY('Par\u00e1metros'!$B$3)<=MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0))))))))))"));
+      const hr2 = SS.getSheetByName('Resumen mensual');
+      if (hr2) {
+        const fh = hr2.getRange(2, 8).getFormula();
+        if (fh === "=IF($A2<'Par\u00e1metros'!$B$4,M2-N2,IF($A2='Par\u00e1metros'!$B$4,SUMPRODUCT((Saldos!$AL$2:$AL$41*(Saldos!$AP$2:$AP$41<=0))*((Saldos!$AL$2:$AL$41*(Saldos!$AP$2:$AP$41<=0))>=Saldos!$AO$2:$AO$41)+Saldos!$AO$2:$AO$41*((Saldos!$AL$2:$AL$41*(Saldos!$AP$2:$AP$41<=0))<Saldos!$AO$2:$AO$41))-N2,SUM(Saldos!$AL$2:$AL$41)))") hr2.getRange(2, 8, 36, 1).setFormulas(filas.slice(0, 36).map((r) => ["=IF($A{r}<'Par\u00e1metros'!$B$4,M{r}-N{r},IF($A{r}='Par\u00e1metros'!$B$4,SUMPRODUCT((Saldos!$AL$2:$AL$41*(((Saldos!$AR$2:$AR$41=\"\")*(Saldos!$AP$2:$AP$41<=0)+(Saldos!$AR$2:$AR$41<>\"\")*(Saldos!$AR$2:$AR$41<=EOMONTH($A{r},0)))>0))*((Saldos!$AL$2:$AL$41*(((Saldos!$AR$2:$AR$41=\"\")*(Saldos!$AP$2:$AP$41<=0)+(Saldos!$AR$2:$AR$41<>\"\")*(Saldos!$AR$2:$AR$41<=EOMONTH($A{r},0)))>0))>=Saldos!$AO$2:$AO$41)+Saldos!$AO$2:$AO$41*((Saldos!$AL$2:$AL$41*(((Saldos!$AR$2:$AR$41=\"\")*(Saldos!$AP$2:$AP$41<=0)+(Saldos!$AR$2:$AR$41<>\"\")*(Saldos!$AR$2:$AR$41<=EOMONTH($A{r},0)))>0))<Saldos!$AO$2:$AO$41))-N{r},SUMPRODUCT(Saldos!$AL$2:$AL$41*(((Saldos!$AR$2:$AR$41=\"\")+(Saldos!$AR$2:$AR$41<=EOMONTH($A{r},0)))>0))))".split('{r}').join(r)]));
+      }
     }
   }
   ['Presupuesto por mes', 'Real por mes'].forEach((n) => {
