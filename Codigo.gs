@@ -5,7 +5,7 @@
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
 // Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
-const VERSION_PUENTE = 2;
+const VERSION_PUENTE = 3;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
 
@@ -2199,6 +2199,20 @@ function migrar_() {
   if (hr) {
     const r = hr.getRange(2, 1, 36, 1), fs = r.getFormulas();
     if (fs[0][0] && fs[0][0].indexOf('DATE(YEAR') < 0 && /EDATE\(/i.test(fs[0][0])) r.setFormulas(fs.map((x, i) => ['=EDATE(' + ini + ',' + i + ')']));
+  }
+  // Saldos: un préstamo recibido este mes se empieza a pagar el mes que sigue (versión 3)
+  const hs = SS.getSheetByName('Saldos');
+  if (hs) {
+    const enc = hs.getRange(1, 1, 1, hs.getLastColumn()).getValues()[0].map((x) => String(x).trim());
+    const jPrest = enc.indexOf('Prestado este mes'), jProx = enc.indexOf('Próximo pago');
+    if (enc.indexOf('Empieza a pagar el mes que sigue') < 0 && jPrest === 41 && jProx === 38) {
+      if (hs.getMaxColumns() < 43) hs.insertColumnsAfter(hs.getMaxColumns(), 43 - hs.getMaxColumns());
+      hs.getRange(1, 43).setValue('Empieza a pagar el mes que sigue');
+      const filas = [];
+      for (let r = 2; r <= 41; r++) filas.push(r);
+      hs.getRange(2, 43, 40, 1).setFormulas(filas.map((r) => ["=AND(OR($B{r}=\"Cr\u00e9dito\",$B{r}=\"Por pagar\"),N(AP{r})>0,N(AP{r})>=N(T{r})-0.5)".split('{r}').join(r)]));
+      hs.getRange(2, 39, 40, 1).setFormulas(filas.map((r) => ["=IF(AQ{r},IF(K{r}=\"Quincenal\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15),IF(N(H{r})=0,\"\",DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0)))))),IF(AL{r}=0,\"\",IF(K{r}=\"Quincenal\",IF(DAY('Par\u00e1metros'!$B$3)<=15,DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),15),IF(DAY('Par\u00e1metros'!$B$3)<=MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(30,DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),15))),IF(N(H{r})=0,\"\",IF(DAY('Par\u00e1metros'!$B$3)<=MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0))),DATE(YEAR('Par\u00e1metros'!$B$3),MONTH('Par\u00e1metros'!$B$3),MIN(N(H{r}),DAY(EOMONTH('Par\u00e1metros'!$B$3,0)))),DATE(YEAR((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1)),MIN(N(H{r}),DAY(EOMONTH((EOMONTH('Par\u00e1metros'!$B$3,0)+1),0)))))))))".split('{r}').join(r)]));
+    }
   }
   ['Presupuesto por mes', 'Real por mes'].forEach((n) => {
     const h = SS.getSheetByName(n);
