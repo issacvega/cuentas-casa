@@ -1535,8 +1535,8 @@ function htmlDetalleCuenta(c) {
 function camposPorTipo(t) {
   const f = ['Saldo inicial'];
   if (t === 'TDC') f.push('Límite de crédito', 'Día de corte', 'Día de pago', 'Los MSI apartan');
-  if (t === 'Crédito') { f.length = 0; f.push('Monto del pago', 'Frecuencia', 'Pagos restantes'); }
-  if (t === 'Por pagar') f.push('Monto del pago', 'Frecuencia', 'Día de pago');
+  if (t === 'Crédito') { f.length = 0; f.push('Monto del pago', 'Frecuencia', 'Pagos restantes', 'Primer pago'); }
+  if (t === 'Por pagar') f.push('Monto del pago', 'Frecuencia', 'Día de pago', 'Primer pago');
   if (t === 'Ahorro') f.push('Ahorro mensual');
   return f;
 }
@@ -1550,8 +1550,8 @@ function fechaInicioTxt() {
 const notaTipo = (t) => (NOTAS_TIPO[t] || '').replace('{inicio}', fechaInicioTxt());
 const NOTAS_TIPO = {
   'TDC': 'Saldo inicial: lo que se debía {inicio} sin contar MSI no facturados. "Los MSI apartan": Total cuenta todo lo que falta de MSI como crédito usado; Mensualidad solo la del mes.',
-  'Crédito': 'En lugar de saldo inicial se llenan el monto del pago, la frecuencia y los pagos que faltaban al inicio. Cada pago que registren en Movimientos baja la deuda.',
-  'Por pagar': 'Lo que deben a alguien. Cada pago que registren en Movimientos baja la deuda.',
+  'Crédito': 'En lugar de saldo inicial se llenan el monto del pago, la frecuencia y los pagos que faltaban al inicio. Cada pago que registren en Movimientos baja la deuda. Primer pago (opcional): antes de esa fecha no se cuentan mensualidades.',
+  'Por pagar': 'Lo que deben a alguien. Cada pago que registren en Movimientos baja la deuda. Primer pago: si acordaron empezar a pagar en otra fecha, ponla y antes de eso no se cuentan mensualidades. Vacío: si el préstamo llegó este mes, empieza el que sigue.',
   'Ahorro': 'El ahorro mensual se aparta del disponible desde el día 1.',
   'Por cobrar': 'Lo que pagan por otros entra aquí; cuando les pagan, se registra como movimiento de regreso.',
   'Débito': 'El saldo inicial es con lo que arrancó la cuenta {inicio}.',
@@ -1567,6 +1567,7 @@ function htmlCamposCuenta(c, nueva) {
       const ops = k === 'Tipo' ? CT.d.tipos : k === 'Frecuencia' ? ['', 'Quincenal', 'Mensual'] : ['', 'Total', 'Mensualidad'];
       return '<div class="campo"><label for="' + id + '">' + k + '</label><select id="' + id + '" data-campo="' + k + '"' + (k === 'Tipo' && !nueva ? ' disabled' : '') + '>' + ops.map((o) => '<option' + (String(v[k] || '') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>';
     }
+    if (k === 'Primer pago') return '<div class="campo"><label for="' + id + '">Primer pago <span style="font-weight:400;color:var(--mu2)">(opcional)</span></label><input id="' + id + '" data-campo="' + k + '" type="date" style="width:170px" value="' + esc(v[k] || '') + '"></div>';
     const esTexto = k === 'Nombre';
     const etiqueta = k === 'Pagos restantes' ? 'Pagos que faltaban al inicio' : k;
     return '<div class="campo"><label for="' + id + '">' + etiqueta + '</label><input id="' + id + '" data-campo="' + k + '" ' + (esTexto ? 'style="width:190px;text-align:left"' : 'inputmode="decimal"') + '' + ' value="' + esc(v[k] == null ? '' : v[k]) + '"></div>';
@@ -1602,7 +1603,7 @@ function textoRenombrar(viejo, nuevo) {
 }
 function valsDeCuenta(c) {
   return { 'Nombre': c.nombre, 'Tipo': c.tipo, 'Activa': c.activa ? 'Sí' : 'No', 'Saldo inicial': c.saldoInicial, 'Límite de crédito': c.limite, 'Día de corte': c.corte,
-    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosInicio, 'Ahorro mensual': c.ahorroMensual };
+    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosInicio, 'Ahorro mensual': c.ahorroMensual, 'Primer pago': c.primerPago || '' };
 }
 
 function estadoInicial(c) {
