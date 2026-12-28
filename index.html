@@ -522,6 +522,29 @@ function pintarMesInicio() {
   $('iniAnt').style.opacity = i <= 0 ? .35 : 1; $('iniSig').style.opacity = i >= lista.length - 1 ? .35 : 1;
 }
 
+// Primera vez: dar de alta cuentas y categorías antes de planear el mes
+function pintarPrimerosPasos(hoy, c) {
+  $('fechaTxt').textContent = DIAS[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MESES[hoy.getMonth()];
+  $('contenido').className = ''; $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
+  const paso = (n, hecho, titulo, det, cuenta, btn, id, activo) => '<div class="card" style="gap:10px' + (activo ? '' : ';opacity:.55') + '"><div style="display:flex;gap:12px;align-items:flex-start">'
+    + '<span style="width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;'
+    + (hecho ? 'background:#DCFCE7;color:#15803D">✓' : 'background:#EEF2FF;color:var(--ac)">' + n) + '</span>'
+    + '<div style="flex:1;display:flex;flex-direction:column;gap:3px"><div style="font-size:15.5px;font-weight:700">' + titulo + '</div>'
+    + '<div style="font-size:13px;color:#475569;line-height:1.45">' + det + '</div>'
+    + (cuenta ? '<div style="font-size:12.5px;font-weight:600;color:' + (hecho ? '#15803D' : '#94A3B8') + '">' + cuenta + '</div>' : '') + '</div></div>'
+    + (btn ? '<button class="btn' + (hecho ? ' sec' : '') + '" id="' + id + '" style="height:46px"' + (activo ? '' : ' disabled') + '>' + btn + '</button>' : '') + '</div>';
+  const plural = (k, uno, varios) => k + ' ' + (k === 1 ? uno : varios);
+  const listoCtas = c.cuentas > 0, listoCats = c.gastos > 0 && c.ingresos > 0;
+  $('contenido').innerHTML = '<div class="card" style="gap:8px;padding:22px 20px"><h2 style="font-size:21px;font-weight:800">Bienvenidos a Cuentas Casa</h2>'
+    + '<div style="font-size:14px;color:#334155;line-height:1.5">Antes de empezar, den de alta sus cuentas y sus categorías. Se hace una sola vez y después lo pueden cambiar cuando quieran.</div></div>'
+    + paso(1, listoCtas, 'Sus cuentas', 'Débito, efectivo, tarjetas de crédito, préstamos y ahorro, cada una con su saldo del día en que empiezan.', c.cuentas ? plural(c.cuentas, 'cuenta', 'cuentas') : 'Todavía no hay cuentas', listoCtas ? 'Agregar otra cuenta' : 'Agregar cuenta', 'btnPpCta', true)
+    + paso(2, listoCats, 'Sus categorías', 'En qué gastan (súper, renta, servicios…) y de dónde les entra dinero (sueldos, vales…). Necesitan al menos una de gasto y una de ingreso.', plural(c.gastos, 'de gasto', 'de gasto') + ' · ' + plural(c.ingresos, 'de ingreso', 'de ingreso'), listoCats ? 'Agregar otra categoría' : 'Agregar categorías', 'btnPpCat', true)
+    + paso(3, false, 'Planear el mes', 'Cuánto esperan recibir y cuánto van a gastar en cada categoría. Al terminar ya pueden registrar.', '', 'Planear el mes', 'btnPpPlan', listoCtas && listoCats);
+  $('btnPpCta').onclick = () => { abrirCuentas(); CT.form = 'nueva'; CT.err = ''; CT.vals = { 'Tipo': 'Débito', 'Activa': 'Sí' }; pintarCuentas(); };
+  $('btnPpCat').onclick = () => { abrirConfigPres('cats'); PR.form = 'categoria'; PR.vals = { tipo: c.gastos ? 'Ingreso' : 'Gasto', fv: 'Variable' }; PR.err = ''; pintarPres(); };
+  $('btnPpPlan').onclick = () => abrirPlan(BLOQ || mesAct());
+}
+
 function pintarInicio(d) {
   const hoy = fechaLocal(d.hoy), mes = fechaLocal(d.mes);
   const nombreMes = MESES[mes.getMonth()];
@@ -532,6 +555,8 @@ function pintarInicio(d) {
   // Planeación: si el mes en curso no tiene plan, la app solo deja planear
   const pl = d.planeacion;
   if (!INI.mes) BLOQ = pl && !pl.actualPlaneado && d.esMesActual ? pl.actual : null;
+  if (!INI.mes) SETUP = faltaConfig(d.config) ? d.config : null;
+  if (SETUP && !INI.mes) { pintarPrimerosPasos(hoy, SETUP); return; }
   if (BLOQ && !INI.mes) {
     $('fechaTxt').textContent = DIAS[hoy.getDay()] + ' ' + hoy.getDate() + ' de ' + MESES[hoy.getMonth()];
     $('contenido').className = ''; $('contenido').style.cssText = 'display:flex;flex-direction:column;gap:14px';
@@ -875,6 +900,7 @@ function volverDeRegistrar(huboCambios) {
 }
 
 async function abrirRegistrar(inicial) {
+  if (SETUP) { toast('Primero den de alta sus cuentas y categorías'); irInicio(); return; }
   if (BLOQ) { toast('Primero planeen ' + nomMes(BLOQ)); abrirPlan(BLOQ); return; }
   $('regTitulo').textContent = 'Nuevo registro';
   R = { tipo: 'Gasto', monto: '', desc: '', cat: null, cta: null, meses: 1, fecha: isoHoy(), origen: null, destino: null, preset: null, nota: '', verNota: false, montoAuto: false, guardando: false, error: '' };
@@ -1744,9 +1770,12 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const arriba50 = (n) => Math.ceil(n / 50) * 50;
 const numDe = (t) => { const v = Number(String(t == null ? '' : t).replace(/[$,\s]/g, '')); return isFinite(v) ? v : 0; };
 let BLOQ = null; // mes en curso sin planear ('yyyy-MM'): la app solo deja planear
+let SETUP = null; // faltan cuentas o categorías (primera vez): { cuentas, gastos, ingresos }
+const faltaConfig = (c) => !!c && (!c.cuentas || !c.gastos || !c.ingresos);
 
 function abrirPresupuesto() {
   PR.form = null; PR.err = '';
+  if (SETUP) { abrirConfigPres('cats'); return; }
   if (BLOQ) { abrirPlan(BLOQ); return; }
   PR.vista = 'mes'; mostrar('presupuesto'); cargarPresupuesto();
 }
@@ -2583,6 +2612,7 @@ document.querySelectorAll('nav button').forEach((b) => {
       const g = localStorage.getItem('ultimoInicio'); if (g) { try { pintarInicio(JSON.parse(g)); } catch (e) {} }
       cargarInicio(); return;
     }
+    if (SETUP && f === 2) { toast('Primero den de alta sus cuentas y categorías'); irInicio(); return; }
     if (BLOQ && f === 2) { toast('Primero planeen ' + nomMes(BLOQ)); abrirPlan(BLOQ); return; }
     if (f === 2) { abrirRegistrar(); return; }
     if (f === 3) { abrirLista(); return; }

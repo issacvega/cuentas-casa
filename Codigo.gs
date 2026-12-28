@@ -5,7 +5,7 @@
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
 // Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
-const VERSION_PUENTE = 5;
+const VERSION_PUENTE = 6;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
 
@@ -126,6 +126,17 @@ function tabla_(nombre) {
     });
   if (MEMO_) MEMO_[nombre] = filas;
   return filas;
+}
+
+// Cuántas cuentas y categorías activas hay (para la pantalla de primeros pasos de la app)
+function configurado_() {
+  const ctas = tablaOpc_('Cuentas').filter((c) => String(c['Nombre'] || '').trim() && c['Activa'] === 'Sí');
+  const cats = tablaOpc_('Categorías').filter((c) => String(c['Nombre'] || '').trim() && c['Activa'] === 'Sí');
+  return {
+    cuentas: ctas.length,
+    gastos: cats.filter((c) => c['Tipo'] === 'Gasto').length,
+    ingresos: cats.filter((c) => c['Tipo'] === 'Ingreso').length
+  };
 }
 
 // Igual que tabla_, pero si la hoja no existe regresa una lista vacía
@@ -347,6 +358,8 @@ function inicio_(p) {
     faltanCargos: esMesActual ? cargosFaltantes_(hoy).length : 0,
     apartados: esMesActual ? (function () { try { return resumenApartados_(hoy); } catch (e) { return null; } })() : null,
     planeacion: (function () { try { return estadoPlan_(hoy); } catch (e) { return null; } })(),
+    // Primeros pasos: si faltan cuentas o categorías, la app pide darlas de alta antes de planear
+    config: configurado_(),
     avisos: (function () { try { return avisosPendientes_(hoy); } catch (e) { return []; } })()
   };
 }
@@ -2403,11 +2416,16 @@ function prepararPlantilla() {
     const h = SS.getSheetByName(n);
     if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
   });
+  // Sin cuentas ni categorías: cada familia las da de alta la primera vez que abre la app
+  ['Cuentas', 'Categorías'].forEach((n) => {
+    const h = SS.getSheetByName(n);
+    if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
+  });
   SS.getSheets().filter((h) => /^respaldo/i.test(h.getName())).forEach((h) => SS.deleteSheet(h));
-  ['Saludo de la app', 'Personas de la app'].forEach((p) => { try { ponerParametro_(p, ''); } catch (e) {} });
+  ['Saludo de la app', 'Personas de la app', 'Cuenta de apartados', 'Cuenta principal'].forEach((p) => { try { ponerParametro_(p, ''); } catch (e) {} });
   PropertiesService.getScriptProperties().deleteAllProperties();
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
-  Logger.log('Plantilla lista: sin registros, sin plan, sin claves, sin Telegram y sin activadores.');
+  Logger.log('Plantilla lista: sin cuentas, sin categorías, sin registros, sin plan, sin claves, sin Telegram y sin activadores.');
 }
 
 
