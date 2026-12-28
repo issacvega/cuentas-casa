@@ -5,7 +5,7 @@
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
 // Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
-const VERSION_PUENTE = 4;
+const VERSION_PUENTE = 5;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
 
@@ -126,6 +126,11 @@ function tabla_(nombre) {
     });
   if (MEMO_) MEMO_[nombre] = filas;
   return filas;
+}
+
+// Igual que tabla_, pero si la hoja no existe regresa una lista vacía
+function tablaOpc_(nombre) {
+  return SS.getSheetByName(nombre) ? tabla_(nombre) : [];
 }
 
 const esFecha_ = (v) => v instanceof Date && !isNaN(v);
@@ -464,14 +469,15 @@ function listas_() {
   const cfgCuentas = tabla_('Cuentas');
   const conSugerir = cfgCuentas.filter((c) => c['Tipo'] === 'TDC' && (c['Sugerir como tarjeta del día'] === 'Sí' || c['Sugerir como tarjeta del día'] === 'No'));
   const sugerible = (n) => !conSugerir.length || (cfgCuentas.find((c) => c['Nombre'] === n) || {})['Sugerir como tarjeta del día'] === 'Sí';
-  const ahorroMensual = {};
-  cfgCuentas.forEach((c) => { ahorroMensual[c['Nombre']] = num_(c['Ahorro mensual']); });
+  const ahorroMensual = {}, conRend = {};
+  cfgCuentas.forEach((c) => { ahorroMensual[c['Nombre']] = num_(c['Ahorro mensual']); conRend[c['Nombre']] = c['Genera rendimientos'] === 'Sí'; });
 
   // Cuentas con su saldo y, si aplica, su próximo pago
   const cuentas = tabla_('Saldos')
     .filter((s) => s['Activa'] === 'Sí' && s['Cuenta'])
     .map((s) => {
       const c = { nombre: String(s['Cuenta']), tipo: s['Tipo'], saldo: r2_(num_(s['Saldo o deuda'])), ahorroMensual: ahorroMensual[s['Cuenta']] || 0 };
+      if (conRend[s['Cuenta']]) c.rendimientos = true;
       if (s['Tipo'] === 'TDC') {
         c.pago = r2_(num_(s['Pago pendiente']));
         c.fechaPago = txtFecha_(s['Fecha límite de pago']);
@@ -571,7 +577,8 @@ function listas_() {
   };
 }
 
-const HOJAS_ = { Gasto: 'Gastos', Ingreso: 'Ingresos', Movimiento: 'Movimientos' };
+const HOJAS_ = { Gasto: 'Gastos', Ingreso: 'Ingresos', Movimiento: 'Movimientos', Rendimiento: 'Rendimientos' };
+const TIPOS_CON_RENDIMIENTO_ = ['Débito', 'Ahorro'];
 
 // Revisa un registro y regresa los valores a escribir, por encabezado
 function validar_(r) {
@@ -582,15 +589,21 @@ function validar_(r) {
   const fecha = new Date(partes[0], partes[1] - 1, partes[2]);
   const importe = Number(r.importe);
   if (!isFinite(importe) || importe === 0) throw new Error('El monto no es válido');
-  if (tipo !== 'Gasto' && importe < 0) throw new Error('El monto debe ser positivo');
-  const desc = String(r.descripcion || '').trim();
+  if (tipo !== 'Gasto' && tipo !== 'Rendimiento' && importe < 0) throw new Error('El monto debe ser positivo');
+  const desc = String(r.descripcion || '').trim() || (tipo === 'Rendimiento' ? 'Rendimiento' : '');
   if (!desc) throw new Error('Falta la descripción');
 
   const cuentasActivas = tabla_('Cuentas').filter((c) => c['Activa'] === 'Sí').map((c) => String(c['Nombre']));
   const validaCuenta = (c) => { if (cuentasActivas.indexOf(c) < 0) throw new Error('La cuenta "' + c + '" no existe o no está activa'); };
 
   const valores = { 'Fecha': fecha, 'Descripción': desc, 'Importe': importe, 'Nota': String(r.nota || '').trim(), 'Registrado por': String(r.quien || '').trim() };
-  if (tipo === 'Movimiento') {
+  if (tipo === 'Rendimiento') {
+    // Lo que gana (o pierde) una cuenta de ahorro o inversión: sube el saldo, pero no es ingreso
+    const c = tabla_('Cuentas').find((x) => String(x['Nombre']) === r.cuenta && x['Activa'] === 'Sí');
+    if (!c) throw new Error('La cuenta "' + r.cuenta + '" no existe o no está activa');
+    if (c['Genera rendimientos'] !== 'Sí') throw new Error('La cuenta "' + r.cuenta + '" no tiene activado "Genera rendimientos"');
+    valores['Cuenta'] = r.cuenta;
+  } else if (tipo === 'Movimiento') {
     validaCuenta(r.origen); validaCuenta(r.destino);
     if (r.origen === r.destino) throw new Error('El origen y el destino son la misma cuenta');
     valores['Cuenta origen'] = r.origen; valores['Cuenta destino'] = r.destino;
@@ -778,7 +791,7 @@ function registros_(p) {
 // Fase 4: cuentas, su configuración y estados de cuenta
 // ---------------------------------------------------------------------
 
-const CAMPOS_CUENTA_ = ['Nombre', 'Tipo', 'Activa', 'Saldo inicial', 'Límite de crédito', 'Día de corte', 'Día de pago', 'Los MSI apartan', 'Monto del pago', 'Frecuencia', 'Pagos restantes', 'Ahorro mensual'];
+const CAMPOS_CUENTA_ = ['Nombre', 'Tipo', 'Activa', 'Saldo inicial', 'Límite de crédito', 'Día de corte', 'Día de pago', 'Los MSI apartan', 'Monto del pago', 'Frecuencia', 'Pagos restantes', 'Ahorro mensual', 'Genera rendimientos'];
 const TIPOS_CUENTA_ = ['Débito', 'Efectivo', 'Ahorro', 'TDC', 'Crédito', 'Por cobrar', 'Por pagar'];
 
 function cuentas_(p) {
@@ -812,6 +825,7 @@ function cuentas_(p) {
       creditoDisponible: r2_(num_(s['Crédito disponible'])), estadoRegistrado: num_(s['Pago del estado de cuenta']) > 0,
       saldoInicial: c['Saldo inicial'] === '' || c['Saldo inicial'] == null ? null : num_(c['Saldo inicial']),
       ahorroMensual: num_(c['Ahorro mensual']) || null,
+      generaRendimientos: c['Genera rendimientos'] === 'Sí', rendimientoTotal: 0,
       primerPago: esFecha_(c['Primer pago']) ? txtFecha_(c['Primer pago']) : '',
       // Los pagos que faltaban al inicio (lo que se guarda en Cuentas), distinto de los que faltan hoy
       pagosInicio: c['Pagos restantes'] === '' || c['Pagos restantes'] == null ? null : num_(c['Pagos restantes']),
@@ -856,6 +870,17 @@ function cuentas_(p) {
     agrega(base.origen, Object.assign({}, base, { sube: debe(base.origen), contra: base.destino }));
     agrega(base.destino, Object.assign({}, base, { sube: !debe(base.destino), contra: base.origen }));
   });
+  tablaOpc_('Rendimientos').forEach((g) => {
+    if (!esFecha_(g['Fecha'])) return;
+    const c = porNombre[String(g['Cuenta'])];
+    if (c && g['Fecha'] <= hoy) c.rendimientoTotal = r2_(c.rendimientoTotal + num_(g['Importe']));
+    if (!enRango(g['Fecha'])) return;
+    agrega(String(g['Cuenta']), {
+      tipo: 'Rendimiento', id: String(g['ID'] || ''), fecha: txtFecha_(g['Fecha']), desc: String(g['Descripción'] || 'Rendimiento'),
+      importe: r2_(num_(g['Importe'])), cuenta: String(g['Cuenta']), nota: String(g['Nota'] || ''),
+      sube: num_(g['Importe']) >= 0, programado: g['Fecha'] > hoy
+    });
+  });
   lista.forEach((c) => c.movs.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0)));
 
   return { hoy: txtFecha_(hoy), dias: dias, cuentas: lista, tipos: TIPOS_CUENTA_, fechaInicio: fechaInicio_() ? txtFecha_(fechaInicio_()) : '' };
@@ -876,6 +901,7 @@ function guardarCuenta_(p) {
     'Monto del pago': numOVacio(c['Monto del pago']),
     'Frecuencia': ['Quincenal', 'Mensual'].indexOf(c['Frecuencia']) >= 0 ? c['Frecuencia'] : '',
     'Pagos restantes': numOVacio(c['Pagos restantes']), 'Ahorro mensual': numOVacio(c['Ahorro mensual']),
+    'Genera rendimientos': TIPOS_CON_RENDIMIENTO_.indexOf(c['Tipo']) >= 0 && c['Genera rendimientos'] === 'Sí' ? 'Sí' : '',
     // Fecha del primer pago de un préstamo (vacía = se empieza a pagar normal)
     'Primer pago': /^\d{4}-\d{2}-\d{2}$/.test(String(c['Primer pago'] || '')) ? fechaDeIso_(c['Primer pago']) : ''
   };
@@ -918,7 +944,7 @@ function guardarCuenta_(p) {
 // porque toman el nombre de la hoja Cuentas.
 function renombrarEnRegistros_(viejo, nuevo) {
   let n = 0;
-  const hojas = { 'Gastos': ['Cuenta'], 'Ingresos': ['Cuenta'], 'Movimientos': ['Cuenta origen', 'Cuenta destino'],
+  const hojas = { 'Gastos': ['Cuenta'], 'Ingresos': ['Cuenta'], 'Movimientos': ['Cuenta origen', 'Cuenta destino'], 'Rendimientos': ['Cuenta'],
     'Estados de cuenta': ['Tarjeta'], 'Recurrentes': ['Cuenta'], 'Categorías': ['Cuenta'], 'Meses planeados': ['Cuenta de ahorro'] };
   Object.keys(hojas).forEach((nom) => {
     const h = SS.getSheetByName(nom);
@@ -2243,6 +2269,37 @@ function migrar_() {
       }
     }
   }
+  // Rendimientos (versión 5): hoja propia, columna en Cuentas y en Saldos. Suben el saldo de la cuenta
+  // pero no son ingresos (no cuentan en el plan, el cierre ni el arrastre).
+  if (hs && hc) {
+    let hrd = SS.getSheetByName('Rendimientos');
+    if (!hrd) {
+      hrd = SS.insertSheet('Rendimientos');
+      hrd.getRange(1, 1, 1, 7).setValues([['Fecha', 'Descripción', 'Importe', 'Cuenta', 'Nota', 'Registrado por', 'ID']]).setFontWeight('bold');
+      hrd.setFrozenRows(1);
+      hrd.getRange(2, 1, hrd.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy');
+      const hi = SS.getSheetByName('Ingresos');
+      hrd.getRange(2, 3, hrd.getMaxRows() - 1, 1).setNumberFormat(hi ? hi.getRange(2, 3).getNumberFormat() : '$#,##0.00');
+    }
+    const encC = hc.getRange(1, 1, 1, hc.getLastColumn()).getValues()[0].map((x) => String(x).trim());
+    if (encC.indexOf('Genera rendimientos') < 0) {
+      const col = encC.lastIndexOf(encC.filter((x) => x).slice(-1)[0]) + 2;
+      if (hc.getMaxColumns() < col) hc.insertColumnsAfter(hc.getMaxColumns(), col - hc.getMaxColumns());
+      hc.getRange(1, col).setValue('Genera rendimientos');
+    }
+    const encS = hs.getRange(1, 1, 1, hs.getLastColumn()).getValues()[0].map((x) => String(x).trim());
+    if (encS.indexOf('Rendimientos') < 0 && encS[43] === 'Primer pago' && encS[18] === 'Neto actual') {
+      if (hs.getMaxColumns() < 45) hs.insertColumnsAfter(hs.getMaxColumns(), 45 - hs.getMaxColumns());
+      hs.getRange(1, 45).setValue('Rendimientos');
+      const filas = [];
+      for (let r = 2; r <= 41; r++) filas.push(r);
+      const f_ = (t) => filas.map((r) => [t.split('{r}').join(r)]);
+      hs.getRange(2, 45, 40, 1).setFormulas(f_("=IF($A{r}=\"\",0,SUMIFS(Rendimientos!$C$2:$C$5001,Rendimientos!$D$2:$D$5001,$A{r},Rendimientos!$A$2:$A$5001,\">=\"&'Par\u00e1metros'!$B$2,Rendimientos!$A$2:$A$5001,\"<=\"&'Par\u00e1metros'!$B$3))"))
+        .setNumberFormat(hs.getRange(2, 19).getNumberFormat());
+      const rs = hs.getRange(2, 19, 40, 1), fs = rs.getFormulas();
+      if (fs.every((x, i) => x[0] === '=M{r}-N{r}-O{r}+P{r}+Q{r}-R{r}'.split('{r}').join(i + 2))) rs.setFormulas(f_('=M{r}-N{r}-O{r}+P{r}+Q{r}-R{r}+N(AS{r})'));
+    }
+  }
   ['Presupuesto por mes', 'Real por mes'].forEach((n) => {
     const h = SS.getSheetByName(n);
     if (!h) return;
@@ -2342,7 +2399,7 @@ function prepararPlantilla() {
   if (!/plantilla/.test(normal_(SS.getName()))) {
     throw new Error('Este archivo no se llama "plantilla". Para no borrar datos reales, renómbralo (por ejemplo "Cuentas Casa (plantilla)") y vuelve a correrlo.');
   }
-  ['Gastos', 'Ingresos', 'Movimientos', 'Estados de cuenta', HOJA_PLAN_, 'Meses planeados', 'Recurrentes', 'Avisos de pago', 'Metas'].forEach((n) => {
+  ['Gastos', 'Ingresos', 'Movimientos', 'Rendimientos', 'Estados de cuenta', HOJA_PLAN_, 'Meses planeados', 'Recurrentes', 'Avisos de pago', 'Metas'].forEach((n) => {
     const h = SS.getSheetByName(n);
     if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getLastColumn()).clearContent();
   });

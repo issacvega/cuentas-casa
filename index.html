@@ -68,6 +68,8 @@
   .monto { width: 100%; border: none; outline: none; font: 800 44px Inter, sans-serif; letter-spacing: -0.03em; color: var(--tx); text-align: center; background: transparent; height: auto; padding: 0; }
   .aviso { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
   .tabs.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs.cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tabs.cuatro button { font-size: 12.5px; padding: 0 2px; }
   .reg { width: 100%; border: none; background: none; display: flex; align-items: center; gap: 12px; padding: 10px 0; color: var(--tx); text-align: left; cursor: pointer; font-family: Inter, sans-serif; }
   .reg + .reg { border-top: 1px solid var(--ln); }
   .cfgTit { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mu); padding: 0 0 4px; }
@@ -906,7 +908,9 @@ function pintarRegistrar() {
   let h = '';
 
   // Tipo
-  if (!R.editId) h += '<div class="tabs">' + ['Gasto', 'Ingreso', 'Movimiento'].map((x) => '<button data-tipo="' + x + '" class="' + (t === x ? 'on' : '') + '">' + x + '</button>').join('') + '</div>';
+  const conRend = ctas.filter((c) => c.rendimientos);
+  const tiposReg = ['Gasto', 'Ingreso', 'Movimiento'].concat(conRend.length || t === 'Rendimiento' ? ['Rendimiento'] : []);
+  if (!R.editId) h += '<div class="tabs' + (tiposReg.length === 4 ? ' cuatro' : '') + '">' + tiposReg.map((x) => '<button data-tipo="' + x + '" class="' + (t === x ? 'on' : '') + '">' + x + '</button>').join('') + '</div>';
 
   // Quién (si no está configurado)
   if (!quien() && L.personas.length) {
@@ -915,17 +919,29 @@ function pintarRegistrar() {
   }
 
   // Monto y descripción
-  const recientes = (L.recientes[t] || []);
+  const recientes = t === 'Rendimiento' ? [] : (L.recientes[t] || []);
+  const porSaldo = t === 'Rendimiento' && R.rmodo === 'saldo' && !R.editId;
+  if (t === 'Rendimiento') {
+    // Lo que gana (o pierde) una cuenta: sube su saldo pero no es ingreso
+    h += '<div class="card" style="gap:10px"><h2 style="font-size:15px">¿De qué cuenta?</h2><div class="chips">'
+      + conRend.concat(R.cta && !conRend.some((c) => c.nombre === R.cta) && cta(R.cta) ? [cta(R.cta)] : []).map((c) => '<button class="opc' + (R.cta === c.nombre ? ' on' : '') + '" data-cta="' + esc(c.nombre) + '"><i class="sq" style="border-radius:4px;background:' + (COLCTA[c.tipo] || '#94A3B8') + '"></i>' + esc(nomCta(c.nombre)) + '</button>').join('')
+      + '</div>' + (R.editId ? '' : '<h2 style="font-size:15px;padding-top:4px">¿Cómo lo capturas?</h2><div class="chips">'
+      + '<button class="opc' + (porSaldo ? ' on' : '') + '" data-rmodo="saldo">Saldo que marca el banco</button>'
+      + '<button class="opc' + (!porSaldo ? ' on' : '') + '" data-rmodo="monto">Lo que ganó</button></div>') + '</div>';
+  }
   h += '<div class="card" style="align-items:center;gap:6px">'
-    + '<label for="inMonto" style="color:var(--mu2);font-weight:500">¿Cuánto?</label>'
-    + '<div style="display:flex;align-items:baseline;gap:2px;width:100%;justify-content:center"><span style="font-size:30px;font-weight:700;color:' + (t === 'Ingreso' ? '#15803D' : '#94A3B8') + '">' + (t === 'Ingreso' ? '+$' : '$') + '</span>'
+    + '<label for="inMonto" style="color:var(--mu2);font-weight:500">' + (porSaldo ? '¿Cuánto marca el banco hoy?' : t === 'Rendimiento' ? '¿Cuánto ganó? (si bajó, con signo −)' : '¿Cuánto?') + '</label>'
+    + '<div style="display:flex;align-items:baseline;gap:2px;width:100%;justify-content:center"><span style="font-size:30px;font-weight:700;color:' + (t === 'Ingreso' || (t === 'Rendimiento' && !porSaldo) ? '#15803D' : '#94A3B8') + '">' + (t === 'Ingreso' ? '+$' : '$') + '</span>'
     + '<input id="inMonto" class="monto num" inputmode="decimal" placeholder="0.00" value="' + esc(R.monto) + '" style="max-width:240px"></div>'
     + '<label for="inDesc" class="hidden">Descripción</label>'
-    + '<input id="inDesc" placeholder="' + (t === 'Movimiento' ? '¿Qué movimiento es?' : t === 'Ingreso' ? '¿De qué es?' : '¿En qué fue?') + '" value="' + esc(R.desc) + '" style="background:#F8FAFC;border-color:#E2E8F0">'
+    + '<input id="inDesc" placeholder="' + (t === 'Rendimiento' ? 'Descripción (opcional)' : t === 'Movimiento' ? '¿Qué movimiento es?' : t === 'Ingreso' ? '¿De qué es?' : '¿En qué fue?') + '" value="' + esc(R.desc) + '" style="background:#F8FAFC;border-color:#E2E8F0">'
+    + (t === 'Rendimiento' ? '<div id="avisoBox" style="width:100%">' + avisoRendimiento(cta(R.cta), valMonto(), porSaldo) + '</div>' : '')
     + (recientes.length ? '<div class="chips" style="justify-content:center;padding-top:4px">' + recientes.slice(0, 6).map((r, i) => '<button class="opc" data-rec="' + i + '" style="height:30px;border-radius:15px;font-size:12px;font-weight:500">' + esc(r.desc) + '</button>').join('') + '</div>' : '')
     + '</div>';
 
-  if (t !== 'Movimiento') {
+  if (t === 'Rendimiento') {
+    // sin categoría: no es gasto ni ingreso
+  } else if (t !== 'Movimiento') {
     // Categoría
     const cats = L.categorias.filter((c) => c.tipo === t);
     h += '<div class="card"><h2 style="font-size:15px">Categoría</h2><div class="gcat">'
@@ -956,7 +972,8 @@ function pintarRegistrar() {
   // Fecha, MSI y nota
   const esTdc = t === 'Gasto' && (cta(R.cta) || {}).tipo === 'TDC';
   const fechaOtra = R.fecha !== isoHoy() && R.fecha !== isoMenos(1);
-  h += '<div class="card" style="gap:14px"><div style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:15px">Fecha</h2><div class="chips">'
+  if (porSaldo) R.fecha = isoHoy();
+  h += '<div class="card" style="gap:14px"><div style="display:flex;flex-direction:column;gap:8px' + (porSaldo ? ';display:none' : '') + '"><h2 style="font-size:15px">Fecha</h2><div class="chips">'
     + '<button class="opc' + (R.fecha === isoHoy() ? ' on' : '') + '" data-fecha="' + isoHoy() + '">Hoy, ' + fmtFecha(isoHoy()) + '</button>'
     + '<button class="opc' + (R.fecha === isoMenos(1) ? ' on' : '') + '" data-fecha="' + isoMenos(1) + '">Ayer</button>'
     + '<label class="opc' + (fechaOtra ? ' on' : '') + '" style="height:36px;padding:0 12px;border-radius:12px;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;position:relative">' + (fechaOtra ? fmtFecha(R.fecha) : 'Otra')
@@ -992,7 +1009,8 @@ function textoMsi(monto) {
 function actualizarAvisos() {
   const monto = valMonto(), box = $('avisoBox');
   const cta = (n) => L.cuentas.find((c) => c.nombre === n);
-  if (box) box.innerHTML = R.tipo === 'Movimiento' ? avisoMovimiento(cta(R.origen), cta(R.destino), monto)
+  if (box) box.innerHTML = R.tipo === 'Rendimiento' ? avisoRendimiento(cta(R.cta), monto, R.rmodo === 'saldo' && !R.editId)
+    : R.tipo === 'Movimiento' ? avisoMovimiento(cta(R.origen), cta(R.destino), monto)
     : avisoCategoria(L.categorias.find((c) => c.nombre === R.cat && c.tipo === R.tipo), monto);
   const mt = $('msiTxt'); if (mt) mt.textContent = textoMsi(monto);
 }
@@ -1053,6 +1071,23 @@ function avisoCategoria(c, monto) {
   return caja('g', 'Vas bien en ' + n, 'Te quedan ' + pesos(q) + (m ? '; después de este, ' + pesos(q - m) + '.' : ' este mes.'));
 }
 
+// Cuánto ganó la cuenta: por monto, o por el saldo que marca el banco (diferencia contra la app)
+function rendDeSaldo(c, saldoBanco) { return c ? Math.round((saldoBanco - c.saldo) * 100) / 100 : 0; }
+function avisoRendimiento(c, monto, porSaldo) {
+  const caja = (tono, titulo, det) => {
+    const t = { o: ['#FFF7ED', '#FED7AA', '#C2410C'], g: ['#F0FDF4', '#BBF7D0', '#15803D'], n: ['#F8FAFC', '#E2E8F0', '#334155'] }[tono];
+    return '<div class="aviso" style="background:' + t[0] + ';border:1px solid ' + t[1] + '"><div style="font-size:13.5px;font-weight:700;color:' + t[2] + '">' + titulo + '</div><div class="num" style="font-size:12.5px;color:#334155">' + det + '</div></div>';
+  };
+  if (!c) return caja('n', 'Elige la cuenta', 'Un rendimiento sube el saldo de la cuenta, pero no cuenta como ingreso.');
+  if (porSaldo) {
+    if (!monto) return caja('n', 'En la app: ' + pesos2(c.saldo), 'Escribe el saldo que te marca el banco y la app calcula cuánto ganó.');
+    const r = rendDeSaldo(c, monto);
+    if (Math.abs(r) < 0.005) return caja('n', 'Ya cuadra', 'La app ya tiene ' + pesos2(c.saldo) + '; no hay rendimiento que registrar.');
+    return caja(r > 0 ? 'g' : 'o', (r > 0 ? 'Ganó ' : 'Bajó ') + pesos2(Math.abs(r)), 'La app tiene ' + pesos2(c.saldo) + ' y quedaría en ' + pesos2(monto) + '. No cuenta como ingreso ni suma a su disponible.');
+  }
+  return caja('n', 'No cuenta como ingreso', 'Sube el saldo de ' + esc(nomCta(c.nombre)) + (monto ? ' a ' + pesos2(c.saldo + monto) : '') + ', pero no suma a su disponible.');
+}
+
 function avisoMovimiento(o, d, monto) {
   const caja = (tono, titulo, det) => {
     const t = { r: ['#FEF2F2', '#FECACA', '#B91C1C'], o: ['#FFF7ED', '#FED7AA', '#C2410C'], g: ['#F0FDF4', '#BBF7D0', '#15803D'], n: ['#F8FAFC', '#E2E8F0', '#334155'] }[tono];
@@ -1073,7 +1108,8 @@ function conectarRegistrar() {
   const f = $('formReg');
   const on = (sel, fn) => f.querySelectorAll(sel).forEach((b) => b.addEventListener('click', () => fn(b)));
   on('[data-tipo]', (b) => { R.tipo = b.dataset.tipo; R.cat = null; R.error = ''; R.meses = 1; R.montoAuto = false; R.descAuto = false;
-    R.cta = R.tipo === 'Gasto' ? L.tarjetaDelDia : R.tipo === 'Ingreso' ? frecuente('ingreso') : null;
+    R.cta = R.tipo === 'Gasto' ? L.tarjetaDelDia : R.tipo === 'Ingreso' ? frecuente('ingreso') : R.tipo === 'Rendimiento' ? ((L.cuentas.find((c) => c.rendimientos) || {}).nombre || null) : null;
+    if (R.tipo === 'Rendimiento' && !R.rmodo) R.rmodo = 'saldo';
     if (R.tipo === 'Movimiento' && !R.origen) aplicarPreset('tarjeta');
     pintarRegistrar(); });
   on('[data-quien]', (b) => { localStorage.setItem('quien', b.dataset.quien); toast('Listo: eres ' + nombrePersona(b.dataset.quien)); pintarRegistrar(); });
@@ -1093,6 +1129,7 @@ function conectarRegistrar() {
   });
   on('[data-cta]', (b) => { R.cta = b.dataset.cta; if ((L.cuentas.find((c) => c.nombre === R.cta) || {}).tipo !== 'TDC') R.meses = 1; pintarRegistrar(); });
   on('[data-preset]', (b) => { aplicarPreset(b.dataset.preset); pintarRegistrar(); });
+  on('[data-rmodo]', (b) => { R.rmodo = b.dataset.rmodo; R.monto = ''; pintarRegistrar(); });
   on('[data-origen]', (b) => { R.origen = b.dataset.origen; R.preset = null; pintarRegistrar(); });
   on('[data-destino]', (b) => { R.destino = b.dataset.destino; R.preset = null; autollenarMov(); pintarRegistrar(); });
   on('[data-fecha]', (b) => { R.fecha = b.dataset.fecha; pintarRegistrar(); });
@@ -1118,11 +1155,16 @@ function conectarRegistrar() {
 }
 
 async function guardarRegistro() {
-  const monto = valMonto();
+  const porSaldo = R.tipo === 'Rendimiento' && R.rmodo === 'saldo' && !R.editId;
+  const ctaR = L.cuentas.find((c) => c.nombre === R.cta);
+  const monto = porSaldo ? (valMonto() ? rendDeSaldo(ctaR, valMonto()) : 0) : valMonto();
   R.error = '';
-  if (!monto) R.error = 'Escribe el monto.';
-  else if (!R.desc.trim()) R.error = 'Escribe la descripción.';
-  else if (R.tipo !== 'Movimiento' && !R.cat) R.error = 'Elige la categoría.';
+  if (R.tipo === 'Rendimiento' && !R.cta) R.error = 'Elige la cuenta.';
+  else if (porSaldo && !valMonto()) R.error = 'Escribe el saldo que marca el banco.';
+  else if (porSaldo && !monto) R.error = 'Ese saldo es igual al de la app: no hay rendimiento que registrar.';
+  else if (!monto) R.error = 'Escribe el monto.';
+  else if (R.tipo !== 'Rendimiento' && !R.desc.trim()) R.error = 'Escribe la descripción.';
+  else if (R.tipo !== 'Movimiento' && R.tipo !== 'Rendimiento' && !R.cat) R.error = 'Elige la categoría.';
   else if (R.tipo !== 'Movimiento' && !R.cta) R.error = 'Elige la cuenta.';
   else if (R.tipo === 'Movimiento' && (!R.origen || !R.destino)) R.error = 'Elige de dónde sale y a dónde entra.';
   else if (R.tipo === 'Movimiento' && R.origen === R.destino) R.error = 'El origen y el destino son la misma cuenta.';
@@ -1130,8 +1172,10 @@ async function guardarRegistro() {
   if (R.error) { pintarRegistrar(); return; }
   if (!R.idPeticion) R.idPeticion = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   R.guardando = true; pintarRegistrar();
-  const registro = { tipo: R.tipo, fecha: R.fecha, descripcion: R.desc.trim(), importe: monto, nota: R.nota, quien: quien(), idPeticion: R.idPeticion };
-  if (R.tipo === 'Movimiento') { registro.origen = R.origen; registro.destino = R.destino; }
+  const registro = { tipo: R.tipo, fecha: R.fecha, descripcion: R.desc.trim() || (R.tipo === 'Rendimiento' ? 'Rendimiento' : ''), importe: monto, nota: R.nota, quien: quien(), idPeticion: R.idPeticion };
+  if (porSaldo && !R.nota) registro.nota = 'Saldo del banco: ' + pesos2(valMonto());
+  if (R.tipo === 'Rendimiento') registro.cuenta = R.cta;
+  else if (R.tipo === 'Movimiento') { registro.origen = R.origen; registro.destino = R.destino; }
   else { registro.categoria = R.cat; registro.cuenta = R.cta; if (R.tipo === 'Gasto') registro.meses = R.meses; }
   if (R.editId) registro.id = R.editId;
   if (!R.editId) {
@@ -1504,6 +1548,7 @@ function htmlDetalleCuenta(c) {
   } else if (c.tipo === 'Ahorro') {
     info.push(['Aportación mensual', c.ahorroMensual ? pesos(c.ahorroMensual) : '—'], ['Desde el inicio', (c.saldoInicial != null ? (c.saldo - c.saldoInicial >= 0 ? '+' : '') + pesos(c.saldo - c.saldoInicial) : '—')]);
   }
+  if (c.generaRendimientos) info.push(['Rendimientos', (c.rendimientoTotal >= 0 ? '+' : '−') + pesos2(Math.abs(c.rendimientoTotal || 0)).replace('−', '')]);
   const fondo = c.tipo === 'TDC' ? '#2563EB' : debe ? '#B91C1C' : c.tipo === 'Ahorro' ? '#0D9488' : c.tipo === 'Por cobrar' ? '#15803D' : '#334155';
   let h = '<div style="display:flex;align-items:center;gap:10px"><button class="iconbtn" id="ctaVolver" aria-label="Regresar a cuentas" style="border:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>'
     + '<div style="display:flex;flex-direction:column;gap:1px"><h1 style="font-size:20px">' + esc(nomCta(c.nombre)) + '</h1><span class="sub">' + esc(c.tipo) + (c.activa ? '' : ' · desactivada') + '</span></div></div>'
@@ -1511,19 +1556,20 @@ function htmlDetalleCuenta(c) {
     + '<div class="num" style="font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1.05">' + pesos2(Math.abs(c.saldo)) + '</div>'
     + (info.length ? '<div class="grid2" style="gap:8px;padding-top:6px">' + info.map((i) => '<div style="background:rgba(255,255,255,.16);border-radius:12px;padding:9px 10px"><div style="font-size:11.5px;opacity:.9">' + i[0] + '</div><b class="num" style="font-size:14.5px">' + esc(i[1]) + '</b></div>').join('') + '</div>' : '') + '</div>';
   if (c.tipo === 'TDC') h += '<button class="btn sec" id="btnEstado" style="height:48px">Registrar estado de cuenta</button>';
+  if (c.generaRendimientos && c.activa) h += '<button class="btn sec" id="btnRend" style="height:48px">Registrar rendimiento</button>';
   h += '<div class="tabs dos"><button data-cttab="mov" class="' + (CT.tab === 'mov' ? 'on' : '') + '">Movimientos</button><button data-cttab="cfg" class="' + (CT.tab === 'cfg' ? 'on' : '') + '">Configuración</button></div>';
   if (CT.tab === 'mov') {
     const movs = c.movs;
     h += '<div class="row" style="padding:0 4px;font-size:12.5px;color:var(--mu)"><b>Últimos ' + CT.d.dias + ' días</b><span>' + movs.length + ' movimientos</span></div>';
     h += '<div class="card" style="padding:2px 14px;gap:0">' + (movs.length ? movs.slice(0, 60).map((m, i) => {
       const f = fechaLocal(m.fecha);
-      const tipoTxt = m.tipo === 'Movimiento' ? (m.sube === !debe ? 'De ' : 'A ') + nomCta(m.contra) : m.tipo === 'Gasto' ? corto(m.cat) + (m.meses > 1 ? ' · a ' + m.meses + ' MSI' : '') : m.cat;
-      const ic = { Gasto: ['G', '#4F46E5'], Ingreso: ['I', '#15803D'], Movimiento: ['⇄', '#64748B'] }[m.tipo];
+      const tipoTxt = m.tipo === 'Rendimiento' ? 'Rendimiento · no es ingreso' : m.tipo === 'Movimiento' ? (m.sube === !debe ? 'De ' : 'A ') + nomCta(m.contra) : m.tipo === 'Gasto' ? corto(m.cat) + (m.meses > 1 ? ' · a ' + m.meses + ' MSI' : '') : m.cat;
+      const ic = { Gasto: ['G', '#4F46E5'], Ingreso: ['I', '#15803D'], Movimiento: ['⇄', '#64748B'], Rendimiento: ['%', '#0D9488'] }[m.tipo];
       const signo = debe ? (m.sube ? '' : '−') : (m.sube ? '+' : '−');
       const col = debe ? (m.sube ? 'var(--tx)' : '#15803D') : (m.sube ? '#15803D' : 'var(--tx)');
       return '<button class="reg" data-ctamov="' + i + '"><span class="ic" style="background:' + ic[1] + ';width:34px;height:34px;border-radius:10px;font-size:13px">' + ic[0] + '</span>'
         + '<span class="tx"><b>' + esc(m.desc) + '</b><span class="small">' + f.getDate() + ' ' + MESES[f.getMonth()].slice(0, 3) + ' · ' + esc(tipoTxt) + (debe ? (m.sube ? ' · cargo' : ' · abono') : '') + (m.programado ? ' · programado' : '') + '</span></span>'
-        + '<span class="num" style="font-size:13.5px;font-weight:700;color:' + col + '">' + signo + pesos2(m.importe) + '</span></button>';
+        + '<span class="num" style="font-size:13.5px;font-weight:700;color:' + col + '">' + signo + pesos2(Math.abs(m.importe)) + '</span></button>';
     }).join('') : '<div class="sub" style="padding:14px 0;text-align:center">Sin movimientos en estos días</div>') + '</div>';
     if (c.tipo === 'TDC') h += '<div class="small" style="padding:0 6px">Las compras a MSI salen completas el día de la compra; las mensualidades las cobra el banco en cada corte.</div>';
   } else {
@@ -1538,6 +1584,7 @@ function camposPorTipo(t) {
   if (t === 'Crédito') { f.length = 0; f.push('Monto del pago', 'Frecuencia', 'Pagos restantes', 'Primer pago'); }
   if (t === 'Por pagar') f.push('Monto del pago', 'Frecuencia', 'Día de pago', 'Primer pago');
   if (t === 'Ahorro') f.push('Ahorro mensual');
+  if (t === 'Débito' || t === 'Ahorro') f.push('Genera rendimientos');
   return f;
 }
 // Fecha desde la que cuentan los saldos (Parámetros › Fecha de inicio), en palabras
@@ -1552,9 +1599,9 @@ const NOTAS_TIPO = {
   'TDC': 'Saldo inicial: lo que se debía {inicio} sin contar MSI no facturados. "Los MSI apartan": Total cuenta todo lo que falta de MSI como crédito usado; Mensualidad solo la del mes.',
   'Crédito': 'En lugar de saldo inicial se llenan el monto del pago, la frecuencia y los pagos que faltaban al inicio. Cada pago que registren en Movimientos baja la deuda. Primer pago (opcional): antes de esa fecha no se cuentan mensualidades.',
   'Por pagar': 'Lo que deben a alguien. Cada pago que registren en Movimientos baja la deuda. Primer pago: si acordaron empezar a pagar en otra fecha, ponla y antes de eso no se cuentan mensualidades. Vacío: si el préstamo llegó este mes, empieza el que sigue.',
-  'Ahorro': 'El ahorro mensual se aparta del disponible desde el día 1.',
+  'Ahorro': 'El ahorro mensual se aparta del disponible desde el día 1. Genera rendimientos: si es Sí, puedes registrar lo que gana (Registrar → Rendimiento); sube el saldo pero no cuenta como ingreso.',
   'Por cobrar': 'Lo que pagan por otros entra aquí; cuando les pagan, se registra como movimiento de regreso.',
-  'Débito': 'El saldo inicial es con lo que arrancó la cuenta {inicio}.',
+  'Débito': 'El saldo inicial es con lo que arrancó la cuenta {inicio}. Genera rendimientos: si la cuenta te da intereses (Mercado Pago, Nu, etc.), ponle Sí para registrarlos sin que cuenten como ingreso.',
   'Efectivo': 'El saldo inicial es con lo que arrancó la cuenta {inicio}.'
 };
 
@@ -1563,8 +1610,8 @@ function htmlCamposCuenta(c, nueva) {
   const tipo = v['Tipo'];
   const campo = (k) => {
     const id = 'cf_' + k.replace(/\W+/g, '_');
-    if (k === 'Los MSI apartan' || k === 'Frecuencia' || k === 'Tipo') {
-      const ops = k === 'Tipo' ? CT.d.tipos : k === 'Frecuencia' ? ['', 'Quincenal', 'Mensual'] : ['', 'Total', 'Mensualidad'];
+    if (k === 'Los MSI apartan' || k === 'Frecuencia' || k === 'Tipo' || k === 'Genera rendimientos') {
+      const ops = k === 'Tipo' ? CT.d.tipos : k === 'Frecuencia' ? ['', 'Quincenal', 'Mensual'] : k === 'Genera rendimientos' ? ['No', 'Sí'] : ['', 'Total', 'Mensualidad'];
       return '<div class="campo"><label for="' + id + '">' + k + '</label><select id="' + id + '" data-campo="' + k + '"' + (k === 'Tipo' && !nueva ? ' disabled' : '') + '>' + ops.map((o) => '<option' + (String(v[k] || '') === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>';
     }
     if (k === 'Primer pago') return '<div class="campo"><label for="' + id + '">Primer pago <span style="font-weight:400;color:var(--mu2)">(opcional)</span></label><input id="' + id + '" data-campo="' + k + '" type="date" style="width:170px" value="' + esc(v[k] || '') + '"></div>';
@@ -1603,7 +1650,7 @@ function textoRenombrar(viejo, nuevo) {
 }
 function valsDeCuenta(c) {
   return { 'Nombre': c.nombre, 'Tipo': c.tipo, 'Activa': c.activa ? 'Sí' : 'No', 'Saldo inicial': c.saldoInicial, 'Límite de crédito': c.limite, 'Día de corte': c.corte,
-    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosInicio, 'Ahorro mensual': c.ahorroMensual, 'Primer pago': c.primerPago || '' };
+    'Día de pago': c.diaPago, 'Los MSI apartan': c.msiApartan, 'Monto del pago': c.montoPago, 'Frecuencia': c.frecuencia, 'Pagos restantes': c.pagosInicio, 'Ahorro mensual': c.ahorroMensual, 'Primer pago': c.primerPago || '', 'Genera rendimientos': c.generaRendimientos ? 'Sí' : 'No' };
 }
 
 function estadoInicial(c) {
@@ -1630,6 +1677,7 @@ function conectarCuentas() {
   const oc = $('btnOrdenCta'); if (oc) oc.onclick = () => { CT.ordenar = !CT.ordenar; CT.form = null; pintarCuentas(); };
   on('[data-ord]', (b) => moverCta(b.dataset.ord, Number(b.dataset.dir)));
   const nv = $('btnNuevaCta'); if (nv) nv.onclick = () => { CT.form = 'nueva'; CT.err = ''; CT.vals = { 'Tipo': 'Débito', 'Activa': 'Sí' }; pintarCuentas(); };
+  const br = $('btnRend'); if (br) br.onclick = () => { CT.scroll = window.scrollY; abrirRegistrar({ tipo: 'Rendimiento', cta: CT.sel, rmodo: 'saldo' }); };
   const be = $('btnEstado'); if (be) be.onclick = () => { CT.form = 'estado'; CT.err = ''; CT.vals = estadoInicial(CT.d.cuentas.find((x) => x.nombre === CT.sel)); pintarCuentas(); };
   k.querySelectorAll('[data-campo]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => {
     CT.vals[i.dataset.campo] = i.value;
@@ -1638,7 +1686,7 @@ function conectarCuentas() {
     if (rn && i.dataset.campo === 'Nombre') { const n = i.value.trim(); rn.style.display = n && n !== CT.sel ? '' : 'none'; rn.innerHTML = textoRenombrar(CT.sel, n); }
   }));
   k.querySelectorAll('[data-ec]').forEach((i) => i.addEventListener('input', () => { CT.vals[i.dataset.ec] = i.value; }));
-  const limpiar = (o) => { const r = {}; Object.keys(o).forEach((x) => { r[x] = typeof o[x] === 'string' ? o[x].replace(/[$,\s]/g, '') : o[x]; if (x === 'Nombre' || x === 'Tipo' || x === 'Frecuencia' || x === 'Los MSI apartan' || x === 'Activa') r[x] = o[x]; }); return r; };
+  const limpiar = (o) => { const r = {}; Object.keys(o).forEach((x) => { r[x] = typeof o[x] === 'string' ? o[x].replace(/[$,\s]/g, '') : o[x]; if (x === 'Nombre' || x === 'Tipo' || x === 'Frecuencia' || x === 'Los MSI apartan' || x === 'Activa' || x === 'Genera rendimientos') r[x] = o[x]; }); return r; };
   const gc = $('btnGuardarCta');
   if (gc) gc.onclick = async () => {
     const nueva = CT.form === 'nueva';
