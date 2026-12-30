@@ -1830,6 +1830,7 @@ function pintarPres() {
   else if (!d) h = '<div class="card sub">Cargando presupuesto…</div>';
   else if (PR.vista === 'plan') h = htmlPlanPaso(d);
   else if (PR.vista === 'mover') h = htmlMover(d);
+  else if (PR.vista === 'ingreso') h = htmlIngreso(d);
   else if (PR.vista === 'config') h = htmlConfigPres(d);
   else h = htmlMes(d);
   $('presCont').innerHTML = h;
@@ -1875,6 +1876,15 @@ function htmlMes(d) {
     + '<div class="grid2" style="gap:8px">'
     + (d.cierre != null ? '<div style="border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:' + (d.cierre < 0 ? '#FEF2F2' : '#F0FDF4') + '"><span style="font-size:12px;font-weight:600;color:' + (d.cierre < 0 ? '#991B1B' : '#166534') + '">Cierre estimado</span><b class="num" style="font-size:17px;color:' + (d.cierre < 0 ? '#B91C1C' : '#15803D') + '">' + (d.cierre >= 0 ? '+' : '') + pesos(d.cierre) + '</b></div>' : '<div></div>')
     + '<div style="border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:' + (pasadas ? '#FEF2F2' : '#F8FAFC') + '"><span style="font-size:12px;font-weight:600;color:' + (pasadas ? '#991B1B' : '#475569') + '">Se pasaron en</span><b style="font-size:17px;color:' + (pasadas ? '#B91C1C' : 'var(--tx)') + '">' + pasadas + ' categoría' + (pasadas === 1 ? '' : 's') + '</b></div></div></div>';
+  // Dinero del mes que no está en ninguna categoría
+  const libre = d.sinAsignar;
+  if (libre != null && Math.abs(libre) > 0.5) {
+    const neg = libre < 0;
+    h += '<div class="card" style="gap:8px;background:' + (neg ? '#FEF2F2' : '#F0FDF4') + ';border:1px solid ' + (neg ? '#FECACA' : '#BBF7D0') + '"><div class="row" style="align-items:center"><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:14px;color:' + (neg ? '#991B1B' : '#166534') + '">' + (neg ? 'Planearon de más' : 'Sin asignar') + '</b>'
+      + '<span class="small" style="color:#334155">' + (neg ? 'Lo planeado en gastos pasa lo que esperan recibir.' : 'Dinero del mes que no está en ninguna categoría.') + '</span></span>'
+      + '<b class="num" style="font-size:20px;color:' + (neg ? '#B91C1C' : '#15803D') + '">' + (neg ? '−' : '') + pesos(Math.abs(libre)) + '</b></div>'
+      + '<button class="btn' + (neg ? ' sec' : '') + '" id="btnLibre" style="height:44px">' + (neg ? 'Quitar de una categoría' : 'Repartir') + '</button></div>';
+  }
   // Apartados
   if (ap.length) {
     const juntado = ap.reduce((t, c) => t + (c.saldo || 0), 0);
@@ -1890,36 +1900,79 @@ function htmlMes(d) {
     h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>' + titulo + '</b><b class="num">' + pesos(cs.reduce((t, c) => t + c.real, 0)) + ' de ' + pesos(cs.reduce((t, c) => t + c.plan, 0)) + '</b></div><div class="card" style="padding:2px 14px;gap:0">'
       + cs.map(filaMes).join('') + '</div></div>';
   });
+  // Ingresos del mes: recibido contra planeado; el planeado se puede cambiar
+  const ing = d.categorias.filter((c) => c.tipo === 'Ingreso' && c.activa && (c.plan > 0 || c.real > 0));
+  if (ing.length) {
+    h += '<div style="display:flex;flex-direction:column;gap:6px"><div class="row" style="padding:4px 4px 0;font-size:13px;color:var(--mu)"><b>Ingresos</b><b class="num">' + pesos(ing.reduce((t, c) => t + c.real, 0)) + ' de ' + pesos(ing.reduce((t, c) => t + c.plan, 0)) + '</b></div><div class="card" style="padding:2px 14px;gap:0">'
+      + ing.map((c) => '<div class="pfila" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b style="font-size:14px;font-weight:600">' + esc(corto(c.nombre)) + '</b>'
+        + '<span class="small">Recibido ' + pesos(c.real) + ' de ' + pesos(c.plan) + ' planeado</span></span>'
+        + '<button class="opc" data-ingreso="' + esc(c.nombre) + '" style="height:32px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:700;color:#3730A3;border-color:#C7D2FE;background:#EEF2FF">Cambiar</button></div>').join('')
+      + '</div><button class="opc" data-ingreso="" style="align-self:flex-start;height:34px;padding:0 12px;border-radius:10px;font-size:12.5px;font-weight:700">+ Otro ingreso</button></div>';
+  }
   h += '<button class="btn sec" id="btnMover" style="display:flex;align-items:center;justify-content:center;gap:8px;color:#4338CA;border-color:#C7D2FE"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>Mover entre categorías</button>'
     + '<div class="small" style="text-align:center;line-height:1.45">Categorías, apartados, metas, cargos fijos y avisos de pago<br>se configuran en Ajustes (el engrane del Inicio).</div>';
   return h;
 }
 
+// ----- Cambiar lo planeado de un ingreso del mes en curso -----
+function htmlIngreso(d) {
+  const x = PR.ingreso || {};
+  const cats = d.categorias.filter((c) => c.tipo === 'Ingreso' && c.activa);
+  const c = cats.find((k) => k.nombre === x.cat);
+  const nuevo = x.monto === '' || x.monto == null ? null : numDe(x.monto);
+  let h = '<div style="display:flex;align-items:center;gap:10px">' + flechaAtras('ingVolver', 'Regresar') + '<h1 style="font-size:20px">Cambiar ingreso planeado</h1></div>'
+    + '<div class="sub" style="padding:0 4px;line-height:1.45">Si un ingreso llega distinto a lo planeado, ajústalo aquí. La diferencia queda como <b>Sin asignar</b> para repartirla después.</div>'
+    + '<div class="card" style="gap:10px"><label for="ingCat">Ingreso</label><select id="ingCat" style="width:100%;height:52px;border:1px solid #CBD5E1;border-radius:12px;padding:0 12px;font:600 14.5px Inter,sans-serif;background:#FFF;color:var(--tx)"><option value="">Elige…</option>'
+    + cats.map((k) => '<option value="' + esc(k.nombre) + '"' + (k.nombre === x.cat ? ' selected' : '') + '>' + esc(corto(k.nombre)) + ' · planeado ' + pesos(k.plan) + '</option>').join('') + '</select>'
+    + '<label for="ingMonto">¿Cuánto esperan recibir este mes?</label><input id="ingMonto" class="num" inputmode="decimal" placeholder="$0" value="' + esc(x.monto == null ? '' : x.monto) + '" style="text-align:center;font-weight:700;font-size:18px">';
+  if (c && c.real > 0.5) h += '<div class="chips"><button class="opc" data-ingchip="' + r2(c.real) + '">Lo que ya llegó · ' + pesos(c.real) + '</button></div>';
+  h += '</div>';
+  if (c && nuevo != null) {
+    const dif = r2(nuevo - c.plan), libre = d.sinAsignar || 0, queda = r2(libre + dif);
+    h += '<div class="nota" style="display:flex;flex-direction:column;gap:6px"><b>Así queda</b>'
+      + '<div class="row num"><span>' + esc(corto(c.nombre)) + '</span><span>' + pesos(c.plan) + ' → <b>' + pesos(nuevo) + '</b></span></div>'
+      + '<div class="row num"><span>Sin asignar</span><span>' + (libre < 0 ? '−' : '') + pesos(Math.abs(libre)) + ' → <b style="color:' + (queda < -0.5 ? '#B91C1C' : '#15803D') + '">' + (queda < 0 ? '−' : '') + pesos(Math.abs(queda)) + '</b></span></div>'
+      + (queda < -0.5 ? '<span style="color:#B91C1C;font-weight:600">Lo planeado en gastos pasaría lo que esperan recibir. Después quita esa diferencia de alguna categoría.</span>' : dif > 0.5 ? '<span style="color:#15803D;font-weight:600">Después la puedes repartir con "Repartir".</span>' : '') + '</div>';
+  }
+  if (PR.err) h += '<div class="err">' + esc(PR.err) + '</div>';
+  const listo = c && nuevo != null && Math.abs(nuevo - c.plan) > 0.004;
+  h += '<button class="btn" id="btnIngOk"' + (!listo || PR.guardando ? ' disabled' : '') + '>' + (PR.guardando ? 'Guardando…' : 'Guardar') + '</button>';
+  return h;
+}
+
 // ----- Mover presupuesto entre categorías (el total del mes no cambia) -----
+const LIBRE = '__libre';
 function htmlMover(d) {
   const m = PR.mover || {};
   const cats = d.categorias.filter((c) => c.tipo === 'Gasto' && c.activa);
-  const de = cats.find((c) => c.nombre === m.de), a = cats.find((c) => c.nombre === m.a);
+  // "Sin asignar" se comporta como una categoría más: de ahí sale lo libre y ahí llega lo que se libera
+  const libre = d.sinAsignar != null ? Math.max(0, d.sinAsignar) : 0;
+  const vLibre = { nombre: LIBRE, plan: libre, real: 0, libre: true };
+  const deLista = (libre > 0.5 ? [vLibre] : []).concat(cats.filter((c) => c.plan > 0.5));
+  const aLista = cats.filter((c) => c.nombre !== m.de).concat(m.de === LIBRE || d.sinAsignar == null ? [] : [vLibre]);
+  const de = deLista.find((c) => c.nombre === m.de), a = aLista.find((c) => c.nombre === m.a);
   const monto = numDe(m.monto);
   const queda = (c) => Math.max(0, c.plan - c.real);
   const sel = (id, campo, lista, desc) => '<select id="' + id + '" data-mv="' + campo + '" style="width:100%;height:52px;border:1px solid #CBD5E1;border-radius:12px;padding:0 12px;font:600 14.5px Inter,sans-serif;background:#FFF;color:var(--tx)"><option value="">Elige…</option>'
-    + lista.map((c) => '<option value="' + esc(c.nombre) + '"' + (m[campo] === c.nombre ? ' selected' : '') + '>' + esc(corto(c.nombre)) + ' · ' + desc(c) + '</option>').join('') + '</select>';
+    + lista.map((c) => '<option value="' + esc(c.nombre) + '"' + (m[campo] === c.nombre ? ' selected' : '') + '>' + (c.libre ? (campo === 'de' ? 'Sin asignar · ' + pesos(c.plan) + ' libres' : 'Sin asignar (liberar)') : esc(corto(c.nombre)) + ' · ' + desc(c)) + '</option>').join('') + '</select>';
+  const nombre = (c) => (c.libre ? 'Sin asignar' : corto(c.nombre));
   let h = '<div style="display:flex;align-items:center;gap:10px">' + flechaAtras('moverVolver', 'Regresar') + '<h1 style="font-size:20px">Mover presupuesto</h1></div>'
-    + '<div class="sub" style="padding:0 4px;line-height:1.45">El total del mes no cambia: lo que quitas de una categoría se lo pones a otra. Sirve también para reconocer algo que ya se gastó.</div>'
-    + '<div class="card" style="gap:10px"><label for="mvDe">De dónde sale</label>' + sel('mvDe', 'de', cats.filter((c) => c.plan > 0.5), (c) => (queda(c) > 0.5 ? 'quedan ' + pesos(queda(c)) : 'planeado ' + pesos(c.plan)))
-    + '<label for="mvA">A dónde va</label>' + sel('mvA', 'a', cats.filter((c) => c.nombre !== m.de), (c) => (c.real > c.plan + 0.5 ? 'te pasaste ' + pesos(c.real - c.plan) : 'planeado ' + pesos(c.plan)))
+    + '<div class="sub" style="padding:0 4px;line-height:1.45">Lo que quitas de una categoría se lo pones a otra. También puedes repartir lo que está <b>Sin asignar</b>, o liberar algo que no van a usar.</div>'
+    + '<div class="card" style="gap:10px"><label for="mvDe">De dónde sale</label>' + sel('mvDe', 'de', deLista, (c) => (queda(c) > 0.5 ? 'quedan ' + pesos(queda(c)) : 'planeado ' + pesos(c.plan)))
+    + '<label for="mvA">A dónde va</label>' + sel('mvA', 'a', aLista, (c) => (c.real > c.plan + 0.5 ? 'te pasaste ' + pesos(c.real - c.plan) : 'planeado ' + pesos(c.plan)))
     + '<label for="mvMonto">Cuánto</label><input id="mvMonto" data-mv="monto" class="num" inputmode="decimal" placeholder="$0" value="' + esc(m.monto || '') + '" style="text-align:center;font-weight:700;font-size:18px">';
   const chips = [];
   if (a && a.real > a.plan + 0.5) chips.push(['Lo que se pasó', r2(a.real - a.plan)]);
-  if (de && queda(de) > 0.5) chips.push(['Todo lo que queda', r2(queda(de))]);
+  if (a && a.libre && d.sinAsignar < -0.5) chips.push(['Lo que falta', r2(-d.sinAsignar)]);
+  if (de && queda(de) > 0.5) chips.push([de.libre ? 'Todo lo libre' : 'Todo lo que queda', r2(queda(de))]);
   if (chips.length) h += '<div class="chips">' + chips.map((x) => '<button class="opc" data-mvchip="' + x[1] + '">' + x[0] + ' · ' + pesos(x[1]) + '</button>').join('') + '</div>';
   h += '</div>';
   if (de && a && monto > 0) {
     const mal = monto > de.plan + 0.004;
     h += '<div class="nota" style="display:flex;flex-direction:column;gap:6px"><b>Así quedan</b>'
-      + '<div class="row num"><span>' + esc(corto(de.nombre)) + '</span><span>' + pesos(de.plan) + ' → <b style="color:' + (mal ? '#B91C1C' : 'var(--tx)') + '">' + pesos(de.plan - monto) + '</b></span></div>'
-      + '<div class="row num"><span>' + esc(corto(a.nombre)) + '</span><span>' + pesos(a.plan) + ' → <b>' + pesos(a.plan + monto) + '</b></span></div>'
-      + (mal ? '<span style="color:#B91C1C;font-weight:600">' + esc(corto(de.nombre)) + ' solo tiene ' + pesos(de.plan) + ' planeado.</span>' : '<span style="color:#15803D;font-weight:600">Tu cierre estimado no cambia.</span>') + '</div>';
+      + '<div class="row num"><span>' + esc(nombre(de)) + '</span><span>' + pesos(de.plan) + ' → <b style="color:' + (mal ? '#B91C1C' : 'var(--tx)') + '">' + pesos(de.plan - monto) + '</b></span></div>'
+      + '<div class="row num"><span>' + esc(nombre(a)) + '</span><span>' + (a.libre ? (d.sinAsignar < 0 ? '−' : '') + pesos(Math.abs(d.sinAsignar)) + ' → <b>' + (d.sinAsignar + monto < 0 ? '−' : '') + pesos(Math.abs(d.sinAsignar + monto)) : pesos(a.plan) + ' → <b>' + pesos(a.plan + monto)) + '</b></span></div>'
+      + (mal ? '<span style="color:#B91C1C;font-weight:600">' + (de.libre ? 'Solo hay ' + pesos(de.plan) + ' sin asignar.' : esc(corto(de.nombre)) + ' solo tiene ' + pesos(de.plan) + ' planeado.') + '</span>' : de.libre || a.libre ? '' : '<span style="color:#15803D;font-weight:600">Tu cierre estimado no cambia.</span>') + '</div>';
   }
   if (PR.err) h += '<div class="err">' + esc(PR.err) + '</div>';
   const listo = de && a && monto > 0 && monto <= de.plan + 0.004;
@@ -2217,9 +2270,26 @@ function conectarPres() {
   on('[data-pabre]', (b) => { PR.abierta = PR.abierta === b.dataset.pabre ? null : b.dataset.pabre; pintarPres(); });
   on('[data-planear]', (b) => abrirPlan(b.dataset.planear));
   const bm = $('btnMover'); if (bm) bm.onclick = () => { PR.mover = {}; PR.err = ''; PR.vista = 'mover'; pintarPres(); window.scrollTo(0, 0); armarAtras(); };
+  const bl = $('btnLibre'); if (bl) bl.onclick = () => { PR.mover = d.sinAsignar < 0 ? { a: LIBRE, monto: String(r2(-d.sinAsignar)) } : { de: LIBRE }; PR.err = ''; PR.vista = 'mover'; pintarPres(); window.scrollTo(0, 0); armarAtras(); };
+  on('[data-ingreso]', (b) => { const c = d.categorias.find((x) => x.nombre === b.dataset.ingreso); PR.ingreso = { cat: c ? c.nombre : '', monto: c ? String(c.plan) : '' }; PR.err = ''; PR.vista = 'ingreso'; pintarPres(); window.scrollTo(0, 0); armarAtras(); });
+  // ----- Cambiar ingreso planeado -----
+  const iv = $('ingVolver'); if (iv) iv.onclick = () => { PR.vista = 'mes'; PR.err = ''; pintarPres(); };
+  const ic = $('ingCat'); if (ic) ic.onchange = () => { const c = d.categorias.find((x) => x.nombre === ic.value); PR.ingreso = { cat: ic.value, monto: c ? String(c.plan) : '' }; pintarPres(); };
+  const im = $('ingMonto'); if (im) { im.addEventListener('input', () => { PR.ingreso.monto = im.value; const b = $('btnIngOk'), c = d.categorias.find((x) => x.nombre === PR.ingreso.cat); if (b) b.disabled = !(c && im.value !== '' && Math.abs(numDe(im.value) - c.plan) > 0.004); }); im.addEventListener('change', () => repintarLuego()); }
+  on('[data-ingchip]', (b) => { PR.ingreso.monto = b.dataset.ingchip; pintarPres(); });
+  const iok = $('btnIngOk'); if (iok) iok.onclick = async () => {
+    const x = PR.ingreso;
+    PR.guardando = true; PR.err = ''; pintarPres();
+    try {
+      await enviar('ajustarIngreso', { ingreso: { cat: x.cat, monto: numDe(x.monto), quien: quien() } });
+      PR.guardando = false; PR.vista = 'mes'; PR.ingreso = null;
+      toast(corto(x.cat) + ': ahora ' + pesos(numDe(x.monto)) + ' planeado ✓');
+      await recargar();
+    } catch (e) { PR.guardando = false; PR.err = 'NO se guardó: ' + e.message; pintarPres(); }
+  };
   on('[data-movera]', (b) => {
     const a = d.categorias.find((c) => c.nombre === b.dataset.movera);
-    PR.mover = { a: a.nombre, monto: a ? String(r2(a.real - a.plan)) : '' }; PR.err = ''; PR.vista = 'mover'; pintarPres(); window.scrollTo(0, 0); armarAtras();
+    PR.mover = { a: a.nombre, monto: a ? String(r2(a.real - a.plan)) : '' }; if ((d.sinAsignar || 0) > 0.5) PR.mover.de = LIBRE; PR.err = ''; PR.vista = 'mover'; pintarPres(); window.scrollTo(0, 0); armarAtras();
   });
 
   // ----- Mover -----
@@ -2227,7 +2297,7 @@ function conectarPres() {
   k.querySelectorAll('[data-mv]').forEach((i) => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'input', () => {
     PR.mover[i.dataset.mv] = i.value;
     if (i.tagName === 'SELECT') pintarPres();
-    else { const b = $('btnMoverOk'), dd = d.categorias.find((c) => c.nombre === PR.mover.de), m = numDe(i.value); if (b) { b.textContent = 'Mover ' + (m > 0 ? pesos(m) : ''); b.disabled = !(dd && PR.mover.a && m > 0 && m <= dd.plan + 0.004); } }
+    else { const b = $('btnMoverOk'), dd = PR.mover.de === LIBRE ? { plan: Math.max(0, d.sinAsignar || 0) } : d.categorias.find((c) => c.nombre === PR.mover.de), m = numDe(i.value); if (b) { b.textContent = 'Mover ' + (m > 0 ? pesos(m) : ''); b.disabled = !(dd && PR.mover.a && m > 0 && m <= dd.plan + 0.004); } }
   }));
   const mvi = $('mvMonto'); if (mvi) mvi.addEventListener('change', () => repintarLuego());
   on('[data-mvchip]', (b) => { PR.mover.monto = b.dataset.mvchip; pintarPres(); });
@@ -2237,7 +2307,8 @@ function conectarPres() {
     try {
       await enviar('moverPresupuesto', { mover: { de: m.de, a: m.a, monto: numDe(m.monto) } });
       PR.guardando = false; PR.vista = 'mes'; PR.mover = null;
-      toast('Listo: ' + pesos(numDe(m.monto)) + ' de ' + corto(m.de) + ' a ' + corto(m.a) + ' ✓');
+      const nm = (c) => (c === LIBRE ? 'Sin asignar' : corto(c));
+      toast('Listo: ' + pesos(numDe(m.monto)) + ' de ' + nm(m.de) + ' a ' + nm(m.a) + ' ✓');
       await recargar();
     } catch (e) { PR.guardando = false; PR.err = 'NO se movió: ' + e.message; pintarPres(); }
   };

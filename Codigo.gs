@@ -5,7 +5,7 @@
 // =====================================================================
 const SS = SpreadsheetApp.getActive();
 // Versión del puente: súbela en cada entrega. La app la compara con la de GitHub para avisar.
-const VERSION_PUENTE = 6;
+const VERSION_PUENTE = 7;
 const URL_CODIGO_ = 'https://raw.githubusercontent.com/issacvega/cuentas-casa/main/Codigo.gs';
 const TZ = SS.getSpreadsheetTimeZone();
 
@@ -76,6 +76,7 @@ function responder_(p, esEscritura) {
         case 'presupuesto': salida = { ok: true, data: presupuesto_(p) }; break;
         case 'guardarPlan': salida = { ok: true, data: guardarPlan_(p) }; break;
         case 'moverPresupuesto': salida = { ok: true, data: moverPresupuesto_(p) }; break;
+        case 'ajustarIngreso': salida = { ok: true, data: ajustarIngreso_(p) }; break;
         case 'guardarPresupuesto': case 'guardarMeta': throw new Error('Actualiza la app: el presupuesto ahora se planea mes a mes');
         case 'guardarCategoria': salida = { ok: true, data: guardarCategoria_(p) }; break;
         case 'guardarRecurrente': salida = { ok: true, data: guardarRecurrente_(p) }; break;
@@ -1123,7 +1124,7 @@ function hojaMeses_() {
     h.getRange(1, 1, 1, ENC_MESES_.length).setValues([ENC_MESES_]).setFontWeight('bold');
     h.getRange('A:A').setNumberFormat('mmm yyyy');
     h.getRange('D:D').setNumberFormat('dd/mm/yyyy hh:mm');
-    h.getRange('E:G').setNumberFormat('$#,##0.00');
+    h.getRange('E:G').setNumberFormat('"$"#,##0.00;-"$"#,##0.00;"-"');
     h.setFrozenRows(1);
   }
   return h;
@@ -1280,6 +1281,7 @@ function presupuesto_(p) {
   } else {
     try { out.sobrante = ant >= primerMes ? cierreMes_(ant, hoy) : 0; } catch (e) { out.sobrante = 0; }
     try { const i = inicio_({}); out.cierre = i.cierre; out.disponible = i.disponible; } catch (e) {}
+    if (out.esMesActual) { try { out.sinAsignar = sinAsignar_(); } catch (e) {} }
   }
   return out;
 }
@@ -1361,23 +1363,65 @@ function moverPresupuesto_(p) {
   if (!x.de || !x.a || x.de === x.a) throw new Error('Elige dos categorías distintas');
   const cats = {};
   tabla_('Categorías').forEach((c) => { if (c['Nombre']) cats[String(c['Nombre'])] = c['Tipo']; });
-  if (cats[x.de] !== 'Gasto' || cats[x.a] !== 'Gasto') throw new Error('Solo se mueve entre categorías de gasto');
+  // LIBRE_ = el dinero del mes que no está asignado a ninguna categoría ("Sin asignar")
+  if ((x.de !== LIBRE_ && cats[x.de] !== 'Gasto') || (x.a !== LIBRE_ && cats[x.a] !== 'Gasto')) throw new Error('Solo se mueve entre categorías de gasto');
+  if (x.de === LIBRE_) {
+    const libre = sinAsignar_();
+    if (monto > libre + 0.004) throw new Error(libre > 0.004 ? 'Solo hay ' + dinero_(libre) + ' sin asignar' : 'No hay dinero sin asignar este mes');
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
     const { hoja, enc, filas } = filasPlan_();
     const total = (cat) => filas.filter((f) => f.mes === clave && f.cat === cat).reduce((t, f) => t + f.monto, 0);
-    const de = total(x.de), a = total(x.a);
-    if (monto > de + 0.004) throw new Error(x.de + ' solo tiene ' + dinero_(de) + ' planeado');
+    const de = x.de === LIBRE_ ? 0 : total(x.de), a = x.a === LIBRE_ ? 0 : total(x.a);
+    if (x.de !== LIBRE_ && monto > de + 0.004) throw new Error(x.de + ' solo tiene ' + dinero_(de) + ' planeado');
     const fecha = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy');
-    const nota = 'Movido: ' + dinero_(monto) + ' de ' + x.de + ' a ' + x.a + ' (app, ' + fecha + ')';
+    const nom = (c) => (c === LIBRE_ ? 'Sin asignar' : c);
+    const nota = (x.de === LIBRE_ ? 'Asignado: ' : 'Movido: ') + dinero_(monto) + ' de ' + nom(x.de) + ' a ' + nom(x.a) + ' (app, ' + fecha + ')';
     const quedan = filas.filter((f) => !(f.mes === clave && (f.cat === x.de || f.cat === x.a)));
-    if (de - monto > 0.004) quedan.push({ mes: clave, cat: x.de, monto: r2_(de - monto), nota: nota });
-    quedan.push({ mes: clave, cat: x.a, monto: r2_(a + monto), nota: nota });
+    if (x.de !== LIBRE_ && de - monto > 0.004) quedan.push({ mes: clave, cat: x.de, monto: r2_(de - monto), nota: nota });
+    if (x.a !== LIBRE_) quedan.push({ mes: clave, cat: x.a, monto: r2_(a + monto), nota: nota });
     quedan.sort((u, v) => (u.mes < v.mes ? -1 : u.mes > v.mes ? 1 : 0));
     escribirPlan_(hoja, enc, quedan);
     SpreadsheetApp.flush();
     return { de: { cat: x.de, antes: r2_(de), ahora: r2_(de - monto) }, a: { cat: x.a, antes: r2_(a), ahora: r2_(a + monto) } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+const LIBRE_ = '__libre';
+
+// Lo que queda sin asignar del plan del mes en curso: arrastre + ingresos planeados − compromisos − lo planeado
+// en gastos (fijos y apartados como ya los cuenta el Dashboard, variables por lo planeado, no por lo gastado)
+function sinAsignar_() {
+  const d = tabla_('Dashboard')[0] || {};
+  return r2_(num_(d['Disponible']) + num_(d['Gasto variable']) - num_(d['Presupuesto variable']));
+}
+
+// Cambia lo planeado de un ingreso del mes en curso (p.cat, p.monto). La diferencia queda "Sin asignar".
+function ajustarIngreso_(p) {
+  const x = typeof p.ingreso === 'string' ? JSON.parse(p.ingreso) : (p.ingreso || p);
+  const monto = Number(String(x.monto).replace(/[$,\s]/g, ''));
+  if (x.monto === '' || x.monto == null || !isFinite(monto) || monto < 0) throw new Error('Pon cuánto esperan recibir');
+  const cat = tabla_('Categorías').find((c) => String(c['Nombre']) === String(x.cat));
+  if (!cat || cat['Tipo'] !== 'Ingreso') throw new Error('Elige una categoría de ingreso');
+  const hoy = hoy_();
+  const clave = claveMes_(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const { hoja, enc, filas } = filasPlan_();
+    const antes = r2_(filas.filter((f) => f.mes === clave && f.cat === x.cat).reduce((t, f) => t + f.monto, 0));
+    const fecha = Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy');
+    const nota = 'Ajustado: ' + dinero_(antes) + ' → ' + dinero_(monto) + ' (app, ' + fecha + (x.quien ? ', ' + x.quien : '') + ')';
+    const quedan = filas.filter((f) => !(f.mes === clave && f.cat === x.cat));
+    if (monto > 0.004) quedan.push({ mes: clave, cat: String(x.cat), monto: r2_(monto), nota: nota });
+    quedan.sort((u, v) => (u.mes < v.mes ? -1 : u.mes > v.mes ? 1 : 0));
+    escribirPlan_(hoja, enc, quedan);
+    SpreadsheetApp.flush();
+    return { cat: String(x.cat), antes: antes, ahora: r2_(monto) };
   } finally {
     lock.releaseLock();
   }
@@ -1675,7 +1719,7 @@ function hojaAvisos_() {
     h = SS.insertSheet(HOJA_AVISOS_);
     h.getRange(1, 1, 1, ENC_AVISOS_.length).setValues([ENC_AVISOS_]).setFontWeight('bold').setBackground('#DCFCE7');
     h.setFrozenRows(1);
-    h.getRange('B2:B500').setNumberFormat('$#,##0.00');
+    h.getRange('B2:B500').setNumberFormat('"$"#,##0.00;-"$"#,##0.00;"-"');
     h.getRange('C2:C500').setNumberFormat('dd/mm/yyyy');
     h.getRange('G2:G500').setNumberFormat('@');
     h.setColumnWidth(1, 200); h.setColumnWidth(5, 220);
@@ -2287,12 +2331,20 @@ function migrar_() {
   if (hs && hc) {
     let hrd = SS.getSheetByName('Rendimientos');
     if (!hrd) {
-      hrd = SS.insertSheet('Rendimientos');
+      // Junto a las otras hojas de captura (antes de Estados de cuenta), con su mismo color y encabezado
+      const he = SS.getSheetByName('Estados de cuenta'), hm = SS.getSheetByName('Movimientos');
+      hrd = he ? SS.insertSheet('Rendimientos', he.getIndex() - 1) : SS.insertSheet('Rendimientos');
       hrd.getRange(1, 1, 1, 7).setValues([['Fecha', 'Descripción', 'Importe', 'Cuenta', 'Nota', 'Registrado por', 'ID']]).setFontWeight('bold');
+      try {
+        if (hm) {
+          if (hm.getTabColor()) hrd.setTabColor(hm.getTabColor());
+          hm.getRange(1, 1, 1, 7).copyTo(hrd.getRange(1, 1, 1, 7), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+        }
+      } catch (e) {}
       hrd.setFrozenRows(1);
       hrd.getRange(2, 1, hrd.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy');
       const hi = SS.getSheetByName('Ingresos');
-      hrd.getRange(2, 3, hrd.getMaxRows() - 1, 1).setNumberFormat(hi ? hi.getRange(2, 3).getNumberFormat() : '$#,##0.00');
+      hrd.getRange(2, 3, hrd.getMaxRows() - 1, 1).setNumberFormat(hi ? hi.getRange(2, 3).getNumberFormat() : '"$"#,##0.00;-"$"#,##0.00;"-"');
     }
     const encC = hc.getRange(1, 1, 1, hc.getLastColumn()).getValues()[0].map((x) => String(x).trim());
     if (encC.indexOf('Genera rendimientos') < 0) {
